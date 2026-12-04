@@ -81,10 +81,18 @@ MIT
 
 ## Lobby game mode and protection
 
-Players joining the lobby are placed in Adventure mode by default. Adventure mode prevents normal block breaking and placement. To grant Creative mode to trusted staff, add their Minecraft UUIDs to `creative.players` in `plugins/Login-Hall/lobby.properties`, separated by commas:
+The default lobby game mode and each player's game mode can be configured independently in `plugins/Login-Hall/lobby.properties`.
 
 ```properties
-creative.players=00000000-0000-0000-0000-000000000000,11111111-1111-1111-1111-111111111111
+# Default mode for players without an individual setting
+# SURVIVAL, CREATIVE, ADVENTURE or SPECTATOR
+player.default-gamemode=ADVENTURE
+
+# Per-player mode (use the player's Minecraft UUID)
+players.00000000-0000-0000-0000-000000000000.gamemode=CREATIVE
+players.11111111-1111-1111-1111-111111111111.gamemode=SURVIVAL
 ```
 
-Only UUIDs listed there receive Creative mode; all other players remain in Adventure mode. Invalid UUID entries prevent startup so a typo cannot silently change the access list.
+Supported modes are `SURVIVAL`, `CREATIVE`, `ADVENTURE` and `SPECTATOR`. A player's `players.<UUID>.gamemode` setting overrides the default. Players without an individual entry use `player.default-gamemode`, which defaults to `ADVENTURE`.
+
+For backward compatibility, UUIDs listed in the older `creative.players` comma-separated setting continue to receive Creative mode. An explicit `players.<UUID>.gamemode` entry takes priority over that legacy list. Invalid UUIDs or game mode names prevent startup and are reported with the offending property key.
