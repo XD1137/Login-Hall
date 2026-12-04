@@ -32,17 +32,12 @@ final class LobbyServer implements AutoCloseable {
     static LobbyServer start(Path dataFolder) throws IOException {
         Files.createDirectories(dataFolder);
         Path configPath = dataFolder.resolve("lobby.properties");
-        Properties config = defaults(dataFolder);
-        if (Files.exists(configPath)) {
-            try (var input = Files.newInputStream(configPath)) {
-                Properties saved = new Properties();
-                saved.load(input);
-                saved.forEach((key, value) -> config.setProperty(key.toString(), value.toString()));
-            }
-        }
-        try (var output = Files.newOutputStream(configPath)) {
-            config.store(output, "Login-Hall embedded Minecraft Java 1.21.11 lobby");
-        }
+        Properties config = loadProperties(configPath, defaults(dataFolder),
+                "Login-Hall embedded Minecraft Java 1.21.11 lobby");
+
+        Path spawnConfigPath = dataFolder.resolve("spawn.properties");
+        Properties spawnConfig = loadProperties(spawnConfigPath, spawnDefaults(),
+                "Login-Hall player spawn location. Set spawn.mode=custom to use the coordinates below.");
 
         Path worldPath = Path.of(config.getProperty("world.path")).toAbsolutePath().normalize();
         if (!Files.isRegularFile(worldPath.resolve("level.dat")) || !Files.isDirectory(worldPath.resolve("region"))) {
@@ -56,7 +51,7 @@ final class LobbyServer implements AutoCloseable {
         int gamePort = parsePort(config, "entry.game-port", DEFAULT_GAME_ENTRY_PORT);
         if (lobbyPort == gamePort) throw new IOException("Lobby and game entry ports must be different");
 
-        Pos spawn = readSpawn(worldPath, config);
+        Pos spawn = readSpawn(worldPath, spawnConfig);
         MinecraftServer server = MinecraftServer.init();
         try {
             InstanceContainer instance = MinecraftServer.getInstanceManager()
@@ -92,12 +87,32 @@ final class LobbyServer implements AutoCloseable {
         config.setProperty("bind.port", Integer.toString(DEFAULT_BIND_PORT));
         config.setProperty("entry.lobby-port", Integer.toString(DEFAULT_LOBBY_ENTRY_PORT));
         config.setProperty("entry.game-port", Integer.toString(DEFAULT_GAME_ENTRY_PORT));
-        config.setProperty("spawn.use-world-spawn", "true");
+        return config;
+    }
+
+    private static Properties spawnDefaults() {
+        Properties config = new Properties();
+        config.setProperty("spawn.mode", "world");
         config.setProperty("spawn.x", "0.5");
         config.setProperty("spawn.y", "65");
         config.setProperty("spawn.z", "0.5");
         config.setProperty("spawn.yaw", "0");
         config.setProperty("spawn.pitch", "0");
+        return config;
+    }
+
+    private static Properties loadProperties(Path path, Properties defaults, String comment) throws IOException {
+        Properties config = defaults;
+        if (Files.exists(path)) {
+            try (var input = Files.newInputStream(path)) {
+                Properties saved = new Properties();
+                saved.load(input);
+                saved.forEach((key, value) -> config.setProperty(key.toString(), value.toString()));
+            }
+        }
+        try (var output = Files.newOutputStream(path)) {
+            config.store(output, comment);
+        }
         return config;
     }
 
@@ -118,13 +133,14 @@ final class LobbyServer implements AutoCloseable {
         if (!floor.isSolid() || !feet.isAir() || !head.isAir()) {
             throw new IOException("Lobby spawn is not safe at " + spawn
                     + " (expected a solid floor and two air blocks). "
-                    + "Choose another world spawn or set spawn.use-world-spawn=false "
-                    + "and configure spawn.x/y/z in lobby.properties.");
+                    + "Choose another world spawn or set spawn.mode=custom "
+                    + "and configure spawn.x/y/z in spawn.properties.");
         }
     }
 
     private static Pos readSpawn(Path worldPath, Properties config) throws IOException {
-        if (Boolean.parseBoolean(config.getProperty("spawn.use-world-spawn", "true"))) {
+        String mode = config.getProperty("spawn.mode", "world").trim().toLowerCase(java.util.Locale.ROOT);
+        if (mode.equals("world")) {
             try (var input = Files.newInputStream(worldPath.resolve("level.dat"))) {
                 CompoundBinaryTag root = BinaryTagIO.reader()
                         .readNamed(input, BinaryTagIO.Compression.GZIP).getValue();
@@ -133,14 +149,19 @@ final class LobbyServer implements AutoCloseable {
                         || !data.keySet().contains("SpawnY")
                         || !data.keySet().contains("SpawnZ")) {
                     throw new IOException("level.dat does not contain a complete world spawn (SpawnX/SpawnY/SpawnZ); "
-                            + "refusing to use the NBT default (0, 0, 0). Set spawn.use-world-spawn=false "
-                            + "and configure spawn.x/y/z in lobby.properties to choose a manual spawn.");
+                            + "refusing to use the NBT default (0, 0, 0). Set spawn.mode=custom "
+                            + "and configure spawn.x/y/z in spawn.properties to choose a manual spawn.");
                 }
                 return new Pos(data.getInt("SpawnX") + 0.5, data.getInt("SpawnY") + 1.0,
                         data.getInt("SpawnZ") + 0.5, 0, 0);
             } catch (RuntimeException error) {
                 throw new IOException("Could not read the world spawn from level.dat", error);
             }
+        }
+
+        if (!mode.equals("custom")) {
+            throw new IOException("Invalid spawn.mode in spawn.properties: " + mode
+                    + " (expected 'world' or 'custom')");
         }
 
         try {
