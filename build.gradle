@@ -1,0 +1,43 @@
+plugins {
+    id 'java'
+}
+
+group = 'cn.mits'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+    maven { name = 'ViaVersion'; url = 'https://repo.viaversion.com/everything' }
+}
+
+dependencies {
+    // ViaProxy provides these classes at runtime.
+    compileOnly('net.raphimc:ViaProxy:3.4.14') { transitive = false }
+
+    // Embedded Minecraft Java 1.21.11 server and Anvil world loader.
+    implementation('net.minestom:minestom:2026.05.17-1.21.11')
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+jar {
+    archiveFileName = 'login-hall-plugin.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF',
+            'META-INF/*.DSA',
+            'META-INF/*.RSA',
+            'META-INF/*.EC',
+            'META-INF/SIG-*'
+}
