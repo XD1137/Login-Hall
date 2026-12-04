@@ -63,13 +63,13 @@ spawn.yaw=0
 spawn.pitch=0
 ```
 
-Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are the player's feet position; yaw and pitch control the direction they face. The plugin checks that the position is inside the dimension, has a solid floor, and has two clear blocks for the player. If the selected spawn is unsafe or world-spawn metadata is missing, startup fails with an actionable error instead of silently placing players at `(0, 0, 0)`.
+Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are the player's feet position; yaw and pitch control the direction they face. The configured coordinates are used as-is; Login-Hall does not inspect the floor or the space around the spawn. Make sure the selected position is suitable for players. Missing world-spawn metadata still causes startup to fail instead of silently placing players at `(0, 0, 0)`.
 
 ## Player flow
 
 - Players connecting to the NekoProxy lobby entry (default TCP port `25565`) are routed to the embedded Minestom world.
 - Players connecting to the game entry (default TCP port `25566`) are routed to the normal NekoProxy backend.
-- In the lobby, a player can enter `/ng start` to transfer only their own connection to the game entry.
+- In the lobby, a player can enter `/ng start` to transfer only their own connection to the game entry. Other `/ng` subcommands are consumed by Login-Hall and are not forwarded to the embedded server.
 - Minecraft clients supporting the transfer packet (1.20.5+) switch automatically. Older clients receive a reconnect address.
 
 The two public TCP ports must both be forwarded to the same NekoProxy instance. The Minestom listener is bound to loopback by default and should not be exposed publicly.

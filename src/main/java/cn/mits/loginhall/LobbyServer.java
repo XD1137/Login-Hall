@@ -58,7 +58,6 @@ final class LobbyServer implements AutoCloseable {
                     .createInstanceContainer(new AnvilLoader(worldPath));
             instance.enableAutoChunkLoad(true);
             instance.loadChunk(spawn.blockX() >> 4, spawn.blockZ() >> 4).join();
-            validateSpawn(instance, spawn);
 
             MinecraftServer.getGlobalEventHandler().addListener(AsyncPlayerConfigurationEvent.class, event -> {
                 event.setSpawningInstance(instance);
@@ -114,28 +113,6 @@ final class LobbyServer implements AutoCloseable {
             config.store(output, comment);
         }
         return config;
-    }
-
-    private static void validateSpawn(InstanceContainer instance, Pos spawn) throws IOException {
-        int x = spawn.blockX();
-        int y = spawn.blockY();
-        int z = spawn.blockZ();
-
-        if (y <= instance.getCachedDimensionType().minY()
-                || y + 1 >= instance.getCachedDimensionType().minY()
-                + instance.getCachedDimensionType().height()) {
-            throw new IOException("Lobby spawn is outside the world build height: " + spawn);
-        }
-
-        var floor = instance.getBlock(x, y - 1, z);
-        var feet = instance.getBlock(x, y, z);
-        var head = instance.getBlock(x, y + 1, z);
-        if (!floor.isSolid() || !feet.isAir() || !head.isAir()) {
-            throw new IOException("Lobby spawn is not safe at " + spawn
-                    + " (expected a solid floor and two air blocks). "
-                    + "Choose another world spawn or set spawn.mode=custom "
-                    + "and configure spawn.x/y/z in spawn.properties.");
-        }
     }
 
     private static Pos readSpawn(Path worldPath, Properties config) throws IOException {
