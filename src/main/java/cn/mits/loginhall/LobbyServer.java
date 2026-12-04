@@ -14,7 +14,8 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 final class LobbyServer implements AutoCloseable {
@@ -37,7 +38,8 @@ final class LobbyServer implements AutoCloseable {
         Path configPath = dataFolder.resolve("lobby.properties");
         Properties config = loadProperties(configPath, defaults(dataFolder),
                 "Login-Hall embedded Minecraft Java 1.21.11 lobby");
-        Set<UUID> creativePlayers = parseCreativePlayers(config);
+        GameMode defaultGameMode = parseGameMode(config.getProperty("player.default-gamemode", "ADVENTURE"), "player.default-gamemode");
+        Map<UUID, GameMode> playerGameModes = parsePlayerGameModes(config);
 
         Path spawnConfigPath = dataFolder.resolve("spawn.properties");
         Properties spawnConfig = loadProperties(spawnConfigPath, spawnDefaults(),
@@ -67,9 +69,7 @@ final class LobbyServer implements AutoCloseable {
                 event.setSpawningInstance(instance);
                 event.getPlayer().setRespawnPoint(spawn);
                 UUID playerId = event.getPlayer().getUuid();
-                GameMode gameMode = creativePlayers.contains(playerId)
-                        ? GameMode.CREATIVE : GameMode.ADVENTURE;
-                event.getPlayer().setGameMode(gameMode);
+                event.getPlayer().setGameMode(playerGameModes.getOrDefault(playerId, defaultGameMode));
             });
 
             server.start(bindHost, bindPort);
@@ -94,23 +94,51 @@ final class LobbyServer implements AutoCloseable {
         config.setProperty("bind.port", Integer.toString(DEFAULT_BIND_PORT));
         config.setProperty("entry.lobby-port", Integer.toString(DEFAULT_LOBBY_ENTRY_PORT));
         config.setProperty("entry.game-port", Integer.toString(DEFAULT_GAME_ENTRY_PORT));
+        config.setProperty("player.default-gamemode", "ADVENTURE");
         config.setProperty("creative.players", "");
         return config;
     }
 
-    private static Set<UUID> parseCreativePlayers(Properties config) throws IOException {
-        java.util.HashSet<UUID> players = new java.util.HashSet<>();
-        String configured = config.getProperty("creative.players", "");
-        for (String entry : configured.split(",")) {
+    private static Map<UUID, GameMode> parsePlayerGameModes(Properties config) throws IOException {
+        Map<UUID, GameMode> playerModes = new HashMap<>();
+
+        // Backward compatibility: UUIDs in creative.players still receive Creative
+        // unless an explicit players.<uuid>.gamemode entry overrides that setting.
+        String legacyCreativePlayers = config.getProperty("creative.players", "");
+        for (String entry : legacyCreativePlayers.split(",")) {
             String value = entry.trim();
             if (value.isEmpty()) continue;
-            try {
-                players.add(UUID.fromString(value));
-            } catch (IllegalArgumentException error) {
-                throw new IOException("Invalid UUID in lobby.properties creative.players: " + value, error);
-            }
+            UUID playerId = parsePlayerUuid(value, "creative.players");
+            playerModes.put(playerId, GameMode.CREATIVE);
         }
-        return Set.copyOf(players);
+
+        String prefix = "players.";
+        String suffix = ".gamemode";
+        for (String key : config.stringPropertyNames()) {
+            if (!key.startsWith(prefix) || !key.endsWith(suffix)) continue;
+            String uuidText = key.substring(prefix.length(), key.length() - suffix.length()).trim();
+            UUID playerId = parsePlayerUuid(uuidText, key);
+            GameMode gameMode = parseGameMode(config.getProperty(key), key);
+            playerModes.put(playerId, gameMode);
+        }
+        return Map.copyOf(playerModes);
+    }
+
+    private static UUID parsePlayerUuid(String value, String key) throws IOException {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException error) {
+            throw new IOException("Invalid player UUID in lobby.properties " + key + ": " + value, error);
+        }
+    }
+
+    private static GameMode parseGameMode(String value, String key) throws IOException {
+        try {
+            return GameMode.valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException | NullPointerException error) {
+            throw new IOException("Invalid game mode for " + key
+                    + ": " + value + " (expected SURVIVAL, CREATIVE, ADVENTURE or SPECTATOR)", error);
+        }
     }
 
     private static Properties spawnDefaults() {
