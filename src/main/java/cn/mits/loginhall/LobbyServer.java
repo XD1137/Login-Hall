@@ -106,6 +106,13 @@ final class LobbyServer implements AutoCloseable {
                 CompoundBinaryTag root = BinaryTagIO.reader()
                         .readNamed(input, BinaryTagIO.Compression.GZIP).getValue();
                 CompoundBinaryTag data = root.getCompound("Data");
+                if (!data.keySet().contains("SpawnX")
+                        || !data.keySet().contains("SpawnY")
+                        || !data.keySet().contains("SpawnZ")) {
+                    throw new IOException("level.dat does not contain a complete world spawn (SpawnX/SpawnY/SpawnZ); "
+                            + "refusing to use the NBT default (0, 0, 0). Set spawn.use-world-spawn=false "
+                            + "and configure spawn.x/y/z in lobby.properties to choose a manual spawn.");
+                }
                 return new Pos(data.getInt("SpawnX") + 0.5, data.getInt("SpawnY") + 1.0,
                         data.getInt("SpawnZ") + 0.5, 0, 0);
             } catch (RuntimeException error) {
@@ -114,12 +121,16 @@ final class LobbyServer implements AutoCloseable {
         }
 
         try {
-            return new Pos(
-                    Double.parseDouble(config.getProperty("spawn.x")),
-                    Double.parseDouble(config.getProperty("spawn.y")),
-                    Double.parseDouble(config.getProperty("spawn.z")),
-                    Float.parseFloat(config.getProperty("spawn.yaw")),
-                    Float.parseFloat(config.getProperty("spawn.pitch")));
+            double x = Double.parseDouble(config.getProperty("spawn.x"));
+            double y = Double.parseDouble(config.getProperty("spawn.y"));
+            double z = Double.parseDouble(config.getProperty("spawn.z"));
+            float yaw = Float.parseFloat(config.getProperty("spawn.yaw"));
+            float pitch = Float.parseFloat(config.getProperty("spawn.pitch"));
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                    || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
+                throw new IOException("Manual spawn coordinates and rotation must be finite numbers");
+            }
+            return new Pos(x, y, z, yaw, pitch);
         } catch (NumberFormatException error) {
             throw new IOException("Invalid manual spawn coordinates in lobby.properties", error);
         }
