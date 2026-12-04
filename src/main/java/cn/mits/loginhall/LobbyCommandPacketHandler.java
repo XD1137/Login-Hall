@@ -34,9 +34,11 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         if (!isLobbyConnection()) return true;
 
         String command = readCommand(packet);
-        if (!isStartCommand(command)) return true;
+        if (!isLoginHallCommand(command)) return true;
 
-        transferPlayer();
+        // Consume every /ng command in the lobby so unsupported subcommands
+        // are not forwarded to Minestom and printed as unknown server commands.
+        if (isStartCommand(command)) transferPlayer();
         return false;
     }
 
@@ -94,6 +96,14 @@ final class LobbyCommandPacketHandler extends PacketHandler {
             }
         }
         return null;
+    }
+
+    private static boolean isLoginHallCommand(String value) {
+        if (value == null) return false;
+        String normalized = value.trim();
+        if (normalized.startsWith("/")) normalized = normalized.substring(1);
+        String[] parts = normalized.split("\\s+");
+        return parts.length > 0 && parts[0].equalsIgnoreCase("ng");
     }
 
     private static boolean isStartCommand(String value) {
