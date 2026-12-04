@@ -152,7 +152,7 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         }
 
         kick("Please reconnect to " + host + ":" + targetPort
-                + "\\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
+                + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
     }
 
     private void kick(String message) {
