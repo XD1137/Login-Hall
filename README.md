@@ -53,7 +53,7 @@ spawn.yaw=0
 spawn.pitch=0
 ```
 
-By default, the lobby uses the world spawn saved in `level.dat`. To use manually configured coordinates, set `spawn.use-world-spawn=false`.
+By default, the lobby uses the world spawn saved in `level.dat`. Startup fails with a clear error if the world-spawn tags are missing or the selected position does not have a solid floor and two blocks of headroom; it never silently falls back to the NBT default `(0, 0, 0)`. To use manually configured coordinates, set `spawn.use-world-spawn=false` and set `spawn.x/y/z` to a safe location.
 
 ## Player flow
 
