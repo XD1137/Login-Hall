@@ -69,7 +69,9 @@ Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are 
 
 - Players connecting to the NekoProxy lobby entry (default TCP port `25565`) are routed to the embedded Minestom world.
 - Players connecting to the game entry (default TCP port `25566`) are routed to the normal NekoProxy backend.
-- In the lobby, a player can enter `/ng start` to transfer only their own connection to the game entry. Other `/ng` subcommands are consumed by Login-Hall and are not forwarded to the embedded server.
+- In the lobby, a player can enter `/ng start` to transfer only their own connection to the game entry.
+- While connected through the game entry, a player can enter `/ng exit` to return to the lobby. Only `/ng exit` is intercepted there; other `/ng` commands continue to the game backend.
+- Other `/ng` subcommands entered in the lobby are consumed by Login-Hall and are not forwarded to the embedded server.
 - Minecraft clients supporting the transfer packet (1.20.5+) switch automatically. Older clients receive a reconnect address.
 
 The two public TCP ports must both be forwarded to the same NekoProxy instance. The Minestom listener is bound to loopback by default and should not be exposed publicly.
