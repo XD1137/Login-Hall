@@ -56,6 +56,11 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             ProxyConnection connection = event.getProxyConnection();
+            HostAndPort handshake = connection.getClientHandshakeAddress();
+            if (handshake == null || handshake.getPort() != current.lobbyEntryPort()) return;
+
+            // The lobby command handler is connection-scoped. Do not attach it to
+            // game-entry or unrelated proxy sessions; a reconnect gets a fresh handler.
             connection.getPacketHandlers().add(new LobbyCommandPacketHandler(current, connection));
         }
     }

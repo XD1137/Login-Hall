@@ -30,6 +30,7 @@ On first startup, Login-Hall creates:
 plugins/
 └── Login-Hall/
     ├── lobby.properties
+    ├── spawn.properties
     └── world/
         ├── level.dat
         └── region/
@@ -45,7 +46,16 @@ bind.host=127.0.0.1
 bind.port=25569
 entry.lobby-port=25565
 entry.game-port=25566
-spawn.use-world-spawn=true
+```
+
+Player spawn is configured separately in `plugins/Login-Hall/spawn.properties`:
+
+```properties
+# world = use the spawn saved in level.dat
+# custom = use the coordinates configured below
+spawn.mode=world
+
+# Used only when spawn.mode=custom
 spawn.x=0.5
 spawn.y=65
 spawn.z=0.5
@@ -53,7 +63,7 @@ spawn.yaw=0
 spawn.pitch=0
 ```
 
-By default, the lobby uses the world spawn saved in `level.dat`. To use manually configured coordinates, set `spawn.use-world-spawn=false`.
+Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are the player's feet position; yaw and pitch control the direction they face. The plugin checks that the position is inside the dimension, has a solid floor, and has two clear blocks for the player. If the selected spawn is unsafe or world-spawn metadata is missing, startup fails with an actionable error instead of silently placing players at `(0, 0, 0)`.
 
 ## Player flow
 
