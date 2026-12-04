@@ -176,7 +176,7 @@ final class LobbyServer implements AutoCloseable {
             }
             return new Pos(x, y, z, yaw, pitch);
         } catch (NumberFormatException error) {
-            throw new IOException("Invalid manual spawn coordinates in lobby.properties", error);
+            throw new IOException("Invalid manual spawn coordinates in spawn.properties", error);
         }
     }
 
