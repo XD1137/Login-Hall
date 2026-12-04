@@ -77,3 +77,14 @@ The two public TCP ports must both be forwarded to the same NekoProxy instance. 
 ## License
 
 MIT
+
+
+## Lobby game mode and protection
+
+Players joining the lobby are placed in Adventure mode by default. Adventure mode prevents normal block breaking and placement. To grant Creative mode to trusted staff, add their Minecraft UUIDs to `creative.players` in `plugins/Login-Hall/lobby.properties`, separated by commas:
+
+```properties
+creative.players=00000000-0000-0000-0000-000000000000,11111111-1111-1111-1111-111111111111
+```
+
+Only UUIDs listed there receive Creative mode; all other players remain in Adventure mode. Invalid UUID entries prevent startup so a typo cannot silently change the access list.
