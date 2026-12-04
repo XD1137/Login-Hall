@@ -5,6 +5,7 @@ import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.anvil.AnvilLoader;
 
@@ -13,6 +14,8 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.Set;
+import java.util.UUID;
 
 final class LobbyServer implements AutoCloseable {
     private static final int DEFAULT_BIND_PORT = 25569;
@@ -34,6 +37,7 @@ final class LobbyServer implements AutoCloseable {
         Path configPath = dataFolder.resolve("lobby.properties");
         Properties config = loadProperties(configPath, defaults(dataFolder),
                 "Login-Hall embedded Minecraft Java 1.21.11 lobby");
+        Set<UUID> creativePlayers = parseCreativePlayers(config);
 
         Path spawnConfigPath = dataFolder.resolve("spawn.properties");
         Properties spawnConfig = loadProperties(spawnConfigPath, spawnDefaults(),
@@ -62,6 +66,10 @@ final class LobbyServer implements AutoCloseable {
             MinecraftServer.getGlobalEventHandler().addListener(AsyncPlayerConfigurationEvent.class, event -> {
                 event.setSpawningInstance(instance);
                 event.getPlayer().setRespawnPoint(spawn);
+                UUID playerId = event.getPlayer().getUuid();
+                GameMode gameMode = creativePlayers.contains(playerId)
+                        ? GameMode.CREATIVE : GameMode.ADVENTURE;
+                event.getPlayer().setGameMode(gameMode);
             });
 
             server.start(bindHost, bindPort);
@@ -86,7 +94,23 @@ final class LobbyServer implements AutoCloseable {
         config.setProperty("bind.port", Integer.toString(DEFAULT_BIND_PORT));
         config.setProperty("entry.lobby-port", Integer.toString(DEFAULT_LOBBY_ENTRY_PORT));
         config.setProperty("entry.game-port", Integer.toString(DEFAULT_GAME_ENTRY_PORT));
+        config.setProperty("creative.players", "");
         return config;
+    }
+
+    private static Set<UUID> parseCreativePlayers(Properties config) throws IOException {
+        java.util.HashSet<UUID> players = new java.util.HashSet<>();
+        String configured = config.getProperty("creative.players", "");
+        for (String entry : configured.split(",")) {
+            String value = entry.trim();
+            if (value.isEmpty()) continue;
+            try {
+                players.add(UUID.fromString(value));
+            } catch (IllegalArgumentException error) {
+                throw new IOException("Invalid UUID in lobby.properties creative.players: " + value, error);
+            }
+        }
+        return Set.copyOf(players);
     }
 
     private static Properties spawnDefaults() {
