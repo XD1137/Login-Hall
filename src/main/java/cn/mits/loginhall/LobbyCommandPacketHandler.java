@@ -31,20 +31,34 @@ final class LobbyCommandPacketHandler extends PacketHandler {
     @Override
     public boolean handleC2P(Packet packet, List<ChannelFutureListener> listeners) throws Exception {
         if (this.proxyConnection.getC2pConnectionState() != ConnectionState.PLAY) return true;
-        if (!isLobbyConnection()) return true;
 
         String command = readCommand(packet);
-        if (!isLoginHallCommand(command)) return true;
+        if (isLobbyConnection()) {
+            if (!isLoginHallCommand(command)) return true;
 
-        // Consume every /ng command in the lobby so unsupported subcommands
-        // are not forwarded to Minestom and printed as unknown server commands.
-        if (isStartCommand(command)) transferPlayer();
-        return false;
+            // Consume every /ng command in the lobby so unsupported subcommands
+            // are not forwarded to Minestom and printed as unknown server commands.
+            if (isStartCommand(command)) transferTo(this.lobby.gameEntryPort(), "game");
+            return false;
+        }
+
+        // Only reserve /ng exit on the game entry. Other /ng commands are
+        // still handled by the actual game backend.
+        if (isGameConnection() && isExitCommand(command)) {
+            transferTo(this.lobby.lobbyEntryPort(), "lobby");
+            return false;
+        }
+        return true;
     }
 
     private boolean isLobbyConnection() {
         var address = this.proxyConnection.getClientHandshakeAddress();
         return address != null && address.getPort() == this.lobby.lobbyEntryPort();
+    }
+
+    private boolean isGameConnection() {
+        var address = this.proxyConnection.getClientHandshakeAddress();
+        return address != null && address.getPort() == this.lobby.gameEntryPort();
     }
 
     private String readCommand(Packet packet) {
@@ -98,25 +112,33 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         return null;
     }
 
-    private static boolean isLoginHallCommand(String value) {
-        if (value == null) return false;
+    private static String[] commandParts(String value) {
+        if (value == null) return new String[0];
         String normalized = value.trim();
         if (normalized.startsWith("/")) normalized = normalized.substring(1);
-        String[] parts = normalized.split("\\s+");
+        return normalized.split("\\s+");
+    }
+
+    private static boolean isLoginHallCommand(String value) {
+        String[] parts = commandParts(value);
         return parts.length > 0 && parts[0].equalsIgnoreCase("ng");
     }
 
     private static boolean isStartCommand(String value) {
-        if (value == null) return false;
-        String normalized = value.trim();
-        if (normalized.startsWith("/")) normalized = normalized.substring(1);
-        String[] parts = normalized.split("\\s+");
+        String[] parts = commandParts(value);
         return parts.length == 2
                 && parts[0].equalsIgnoreCase("ng")
                 && parts[1].equalsIgnoreCase("start");
     }
 
-    private void transferPlayer() {
+    private static boolean isExitCommand(String value) {
+        String[] parts = commandParts(value);
+        return parts.length == 2
+                && parts[0].equalsIgnoreCase("ng")
+                && parts[1].equalsIgnoreCase("exit");
+    }
+
+    private void transferTo(int targetPort, String destination) {
         var handshake = this.proxyConnection.getClientHandshakeAddress();
         if (handshake == null || handshake.getHost().isBlank()) {
             kick("Could not determine the proxy address. Please reconnect manually.");
@@ -124,14 +146,13 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         }
 
         String host = handshake.getHost();
-        int gamePort = this.lobby.gameEntryPort();
         if (this.proxyConnection.getClientVersion().getVersion() >= TRANSFER_PACKET_PROTOCOL) {
-            this.proxyConnection.getC2P().writeAndFlush(new S2CPlayTransferPacket(host, gamePort));
+            this.proxyConnection.getC2P().writeAndFlush(new S2CPlayTransferPacket(host, targetPort));
             return;
         }
 
-        kick("Please reconnect to " + host + ":" + gamePort
-                + "\nYour Minecraft version does not support automatic server transfer.");
+        kick("Please reconnect to " + host + ":" + targetPort
+                + "\\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
     }
 
     private void kick(String message) {
