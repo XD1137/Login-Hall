@@ -1,0 +1,159 @@
+package cn.mits.loginhall;
+
+import net.kyori.adventure.nbt.BinaryTagIO;
+import net.kyori.adventure.nbt.CompoundBinaryTag;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
+import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.anvil.AnvilLoader;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+final class LobbyServer implements AutoCloseable {
+    private static final int DEFAULT_BIND_PORT = 25569;
+    private static final int DEFAULT_LOBBY_ENTRY_PORT = 25565;
+    private static final int DEFAULT_GAME_ENTRY_PORT = 25566;
+
+    private final int lobbyEntryPort;
+    private final int gameEntryPort;
+    private final InetSocketAddress address;
+
+    private LobbyServer(int lobbyEntryPort, int gameEntryPort, String bindHost, int bindPort) {
+        this.lobbyEntryPort = lobbyEntryPort;
+        this.gameEntryPort = gameEntryPort;
+        this.address = new InetSocketAddress(bindHost, bindPort);
+    }
+
+    static LobbyServer start(Path dataFolder) throws IOException {
+        Files.createDirectories(dataFolder);
+        Path configPath = dataFolder.resolve("lobby.properties");
+        Properties config = defaults(dataFolder);
+        if (Files.exists(configPath)) {
+            try (var input = Files.newInputStream(configPath)) {
+                Properties saved = new Properties();
+                saved.load(input);
+                saved.forEach((key, value) -> config.setProperty(key.toString(), value.toString()));
+            }
+        }
+        try (var output = Files.newOutputStream(configPath)) {
+            config.store(output, "Login-Hall embedded Minecraft Java 1.21.11 lobby");
+        }
+
+        Path worldPath = Path.of(config.getProperty("world.path")).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(worldPath.resolve("level.dat")) || !Files.isDirectory(worldPath.resolve("region"))) {
+            throw new IOException("Invalid or missing Java Anvil world at " + worldPath
+                    + "; expected level.dat and region/");
+        }
+
+        String bindHost = config.getProperty("bind.host", "127.0.0.1").trim();
+        int bindPort = parsePort(config, "bind.port", DEFAULT_BIND_PORT);
+        int lobbyPort = parsePort(config, "entry.lobby-port", DEFAULT_LOBBY_ENTRY_PORT);
+        int gamePort = parsePort(config, "entry.game-port", DEFAULT_GAME_ENTRY_PORT);
+        if (lobbyPort == gamePort) throw new IOException("Lobby and game entry ports must be different");
+
+        Pos spawn = readSpawn(worldPath, config);
+        MinecraftServer server = MinecraftServer.init();
+        try {
+            InstanceContainer instance = MinecraftServer.getInstanceManager()
+                    .createInstanceContainer(new AnvilLoader(worldPath));
+            instance.enableAutoChunkLoad(true);
+            instance.loadChunk(spawn.blockX() >> 4, spawn.blockZ() >> 4).join();
+
+            MinecraftServer.getGlobalEventHandler().addListener(AsyncPlayerConfigurationEvent.class, event -> {
+                event.setSpawningInstance(instance);
+                event.getPlayer().setRespawnPoint(spawn);
+            });
+
+            server.start(bindHost, bindPort);
+            System.out.println("[Login-Hall] Loaded world " + worldPath + " at "
+                    + bindHost + ":" + bindPort + "; spawn=" + spawn);
+            return new LobbyServer(lobbyPort, gamePort, bindHost, bindPort);
+        } catch (Throwable error) {
+            try {
+                MinecraftServer.stopCleanly();
+            } catch (Throwable stopError) {
+                error.addSuppressed(stopError);
+            }
+            if (error instanceof IOException io) throw io;
+            throw new IOException("Failed to initialize the embedded Minestom lobby", error);
+        }
+    }
+
+    private static Properties defaults(Path dataFolder) {
+        Properties config = new Properties();
+        config.setProperty("world.path", dataFolder.resolve("world").toString());
+        config.setProperty("bind.host", "127.0.0.1");
+        config.setProperty("bind.port", Integer.toString(DEFAULT_BIND_PORT));
+        config.setProperty("entry.lobby-port", Integer.toString(DEFAULT_LOBBY_ENTRY_PORT));
+        config.setProperty("entry.game-port", Integer.toString(DEFAULT_GAME_ENTRY_PORT));
+        config.setProperty("spawn.use-world-spawn", "true");
+        config.setProperty("spawn.x", "0.5");
+        config.setProperty("spawn.y", "65");
+        config.setProperty("spawn.z", "0.5");
+        config.setProperty("spawn.yaw", "0");
+        config.setProperty("spawn.pitch", "0");
+        return config;
+    }
+
+    private static Pos readSpawn(Path worldPath, Properties config) throws IOException {
+        if (Boolean.parseBoolean(config.getProperty("spawn.use-world-spawn", "true"))) {
+            try (var input = Files.newInputStream(worldPath.resolve("level.dat"))) {
+                CompoundBinaryTag root = BinaryTagIO.reader()
+                        .readNamed(input, BinaryTagIO.Compression.GZIP).getValue();
+                CompoundBinaryTag data = root.getCompound("Data");
+                return new Pos(data.getInt("SpawnX") + 0.5, data.getInt("SpawnY") + 1.0,
+                        data.getInt("SpawnZ") + 0.5, 0, 0);
+            } catch (RuntimeException error) {
+                throw new IOException("Could not read the world spawn from level.dat", error);
+            }
+        }
+
+        try {
+            return new Pos(
+                    Double.parseDouble(config.getProperty("spawn.x")),
+                    Double.parseDouble(config.getProperty("spawn.y")),
+                    Double.parseDouble(config.getProperty("spawn.z")),
+                    Float.parseFloat(config.getProperty("spawn.yaw")),
+                    Float.parseFloat(config.getProperty("spawn.pitch")));
+        } catch (NumberFormatException error) {
+            throw new IOException("Invalid manual spawn coordinates in lobby.properties", error);
+        }
+    }
+
+    private static int parsePort(Properties config, String key, int fallback) throws IOException {
+        try {
+            int port = Integer.parseInt(config.getProperty(key, Integer.toString(fallback)).trim());
+            if (port < 1 || port > 65535) throw new NumberFormatException("out of range");
+            return port;
+        } catch (NumberFormatException error) {
+            throw new IOException("Invalid port value for " + key, error);
+        }
+    }
+
+    int lobbyEntryPort() {
+        return lobbyEntryPort;
+    }
+
+    int gameEntryPort() {
+        return gameEntryPort;
+    }
+
+    InetSocketAddress address() {
+        return address;
+    }
+
+    @Override
+    public void close() {
+        try {
+            MinecraftServer.stopCleanly();
+            System.out.println("[Login-Hall] Embedded lobby stopped.");
+        } catch (Throwable error) {
+            System.err.println("[Login-Hall] Failed to stop embedded lobby cleanly: " + error);
+        }
+    }
+}

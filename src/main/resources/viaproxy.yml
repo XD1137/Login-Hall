@@ -1,0 +1,5 @@
+name: Login-Hall
+author: XD1137
+version: 1.0.0
+main: cn.mits.loginhall.LoginHallPlugin
+min-version: 3.4.14

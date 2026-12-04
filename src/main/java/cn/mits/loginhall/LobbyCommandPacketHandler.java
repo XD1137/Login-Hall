@@ -1,0 +1,134 @@
+package cn.mits.loginhall;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelFutureListener;
+import net.raphimc.netminecraft.constants.ConnectionState;
+import net.raphimc.netminecraft.constants.MCPackets;
+import net.raphimc.netminecraft.constants.PacketDirection;
+import net.raphimc.netminecraft.packet.Packet;
+import net.raphimc.netminecraft.packet.PacketTypes;
+import net.raphimc.netminecraft.packet.UnknownPacket;
+import net.raphimc.netminecraft.packet.impl.play.S2CPlayTransferPacket;
+import net.raphimc.viaproxy.proxy.packethandler.PacketHandler;
+import net.raphimc.viaproxy.proxy.session.ProxyConnection;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Locale;
+
+final class LobbyCommandPacketHandler extends PacketHandler {
+    private static final int TRANSFER_PACKET_PROTOCOL = 766;
+
+    private final LobbyServer lobby;
+
+    LobbyCommandPacketHandler(LobbyServer lobby, ProxyConnection connection) {
+        super(connection);
+        this.lobby = lobby;
+    }
+
+    @Override
+    public boolean handleC2P(Packet packet, List<ChannelFutureListener> listeners) throws Exception {
+        if (this.proxyConnection.getC2pConnectionState() != ConnectionState.PLAY) return true;
+        if (!isLobbyConnection()) return true;
+
+        String command = readCommand(packet);
+        if (!isStartCommand(command)) return true;
+
+        transferPlayer();
+        return false;
+    }
+
+    private boolean isLobbyConnection() {
+        var address = this.proxyConnection.getClientHandshakeAddress();
+        return address != null && address.getPort() == this.lobby.lobbyEntryPort();
+    }
+
+    private String readCommand(Packet packet) {
+        if (packet instanceof UnknownPacket unknown) {
+            MCPackets type = MCPackets.getPacket(
+                    ConnectionState.PLAY,
+                    PacketDirection.SERVERBOUND,
+                    this.proxyConnection.getClientVersion().getVersion(),
+                    unknown.packetId);
+            if (type != MCPackets.C2S_CHAT_COMMAND
+                    && type != MCPackets.C2S_CHAT_COMMAND_SIGNED
+                    && type != MCPackets.C2S_CHAT) return null;
+
+            if (unknown.data == null || unknown.data.length == 0) return null;
+            ByteBuf buffer = Unpooled.wrappedBuffer(unknown.data);
+            try {
+                return PacketTypes.readString(buffer, 32767);
+            } catch (RuntimeException ignored) {
+                return null;
+            } finally {
+                buffer.release();
+            }
+        }
+
+        String simpleName = packet.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+        if (!simpleName.contains("chatcommand") && !simpleName.contains("chatmessage")) return null;
+        return readStringField(packet);
+    }
+
+    private static String readStringField(Object packet) {
+        for (Class<?> type = packet.getClass(); type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getType() != String.class) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(packet);
+                    if (value instanceof String string) return string;
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
+            }
+            for (Method method : type.getDeclaredMethods()) {
+                if (method.getParameterCount() != 0 || method.getReturnType() != String.class) continue;
+                try {
+                    method.setAccessible(true);
+                    Object value = method.invoke(packet);
+                    if (value instanceof String string) return string;
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isStartCommand(String value) {
+        if (value == null) return false;
+        String normalized = value.trim();
+        if (normalized.startsWith("/")) normalized = normalized.substring(1);
+        String[] parts = normalized.split("\\s+");
+        return parts.length == 2
+                && parts[0].equalsIgnoreCase("ng")
+                && parts[1].equalsIgnoreCase("start");
+    }
+
+    private void transferPlayer() {
+        var handshake = this.proxyConnection.getClientHandshakeAddress();
+        if (handshake == null || handshake.getHost().isBlank()) {
+            kick("Could not determine the proxy address. Please reconnect manually.");
+            return;
+        }
+
+        String host = handshake.getHost();
+        int gamePort = this.lobby.gameEntryPort();
+        if (this.proxyConnection.getClientVersion().getVersion() >= TRANSFER_PACKET_PROTOCOL) {
+            this.proxyConnection.getC2P().writeAndFlush(new S2CPlayTransferPacket(host, gamePort));
+            return;
+        }
+
+        kick("Please reconnect to " + host + ":" + gamePort
+                + "\nYour Minecraft version does not support automatic server transfer.");
+    }
+
+    private void kick(String message) {
+        try {
+            this.proxyConnection.kickClient(message);
+        } catch (Throwable ignored) {
+            // ViaProxy closes the client channel as part of kickClient.
+        }
+    }
+}
