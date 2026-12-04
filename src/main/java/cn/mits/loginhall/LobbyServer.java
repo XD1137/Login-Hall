@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.util.Properties;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 final class LobbyServer implements AutoCloseable {
