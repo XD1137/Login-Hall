@@ -34,11 +34,11 @@ final class LobbyCommandPacketHandler extends PacketHandler {
 
         String command = readCommand(packet);
         if (isLobbyConnection()) {
-            if (!isLoginHallCommand(command)) return true;
-
-            // Consume every /ng command in the lobby so unsupported subcommands
-            // are not forwarded to Minestom and printed as unknown server commands.
-            if (isStartCommand(command)) transferTo(this.lobby.gameEntryPort(), "game");
+            // Login-Hall owns only the exact /ng start command. Authentication
+            // and extension subcommands such as /ng login must continue through
+            // the remaining packet handlers (including NekoGate).
+            if (!isStartCommand(command)) return true;
+            transferTo(this.lobby.gameEntryPort(), "game");
             return false;
         }
 
@@ -119,11 +119,6 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         return normalized.split("\\s+");
     }
 
-    private static boolean isLoginHallCommand(String value) {
-        String[] parts = commandParts(value);
-        return parts.length > 0 && parts[0].equalsIgnoreCase("ng");
-    }
-
     private static boolean isStartCommand(String value) {
         String[] parts = commandParts(value);
         return parts.length == 2
@@ -152,7 +147,7 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         }
 
         kick("Please reconnect to " + host + ":" + targetPort
-                + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
+                + "\\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
     }
 
     private void kick(String message) {
