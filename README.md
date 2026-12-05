@@ -98,3 +98,22 @@ players.11111111-1111-1111-1111-111111111111.gamemode=SURVIVAL
 Supported modes are `SURVIVAL`, `CREATIVE`, `ADVENTURE` and `SPECTATOR`. A player's `players.<UUID>.gamemode` setting overrides the default. Players without an individual entry use `player.default-gamemode`, which defaults to `ADVENTURE`.
 
 For backward compatibility, UUIDs listed in the older `creative.players` comma-separated setting continue to receive Creative mode. An explicit `players.<UUID>.gamemode` entry takes priority over that legacy list. Invalid UUIDs or game mode names prevent startup and are reported with the offending property key.
+
+
+## Lobby-only extensions
+
+Login-Hall can load optional Java extensions that run inside the embedded Minestom lobby. This is separate from ViaProxy plugins and NekoGate extensions: these JARs are loaded only by the Login-Hall embedded server and do not affect players routed to the game backend.
+
+Place extension JARs in:
+
+```
+plugins/Login-Hall/extensions/
+```
+
+Extensions implement `cn.mits.loginhall.api.LobbyExtension` and register their implementation through Java ServiceLoader:
+
+```
+META-INF/services/cn.mits.loginhall.api.LobbyExtension
+```
+
+The extension classloader shares the Login-Hall API and embedded Minestom classes with the host plugin. Extensions are enabled after the lobby server starts and disabled before it shuts down. Extensions are optional; an empty or missing directory is created automatically.
