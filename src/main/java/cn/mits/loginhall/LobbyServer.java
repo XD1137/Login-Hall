@@ -26,11 +26,14 @@ final class LobbyServer implements AutoCloseable {
     private final int lobbyEntryPort;
     private final int gameEntryPort;
     private final InetSocketAddress address;
+    private final LobbyExtensionLoader extensions;
 
-    private LobbyServer(int lobbyEntryPort, int gameEntryPort, String bindHost, int bindPort) {
+    private LobbyServer(int lobbyEntryPort, int gameEntryPort, String bindHost, int bindPort,
+                        LobbyExtensionLoader extensions) {
         this.lobbyEntryPort = lobbyEntryPort;
         this.gameEntryPort = gameEntryPort;
         this.address = new InetSocketAddress(bindHost, bindPort);
+        this.extensions = extensions;
     }
 
     static LobbyServer start(Path dataFolder) throws IOException {
@@ -73,9 +76,10 @@ final class LobbyServer implements AutoCloseable {
             });
 
             server.start(bindHost, bindPort);
+            LobbyExtensionLoader extensions = LobbyExtensionLoader.load(dataFolder.resolve("extensions"));
             System.out.println("[Login-Hall] Loaded world " + worldPath + " at "
                     + bindHost + ":" + bindPort + "; spawn=" + spawn);
-            return new LobbyServer(lobbyPort, gamePort, bindHost, bindPort);
+            return new LobbyServer(lobbyPort, gamePort, bindHost, bindPort, extensions);
         } catch (Throwable error) {
             try {
                 MinecraftServer.stopCleanly();
@@ -233,6 +237,7 @@ final class LobbyServer implements AutoCloseable {
 
     @Override
     public void close() {
+        if (this.extensions != null) this.extensions.close();
         try {
             MinecraftServer.stopCleanly();
             System.out.println("[Login-Hall] Embedded lobby stopped.");
