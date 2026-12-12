@@ -1,9 +1,22 @@
+import org.gradle.api.publish.maven.MavenPublication
+
 plugins {
     id 'java'
+    id 'maven-publish'
 }
 
 group = 'cn.mits'
 version = '1.0.0'
+
+sourceSets {
+    // Publish only the stable lobby extension SPI, not the embedded Minestom server.
+    api {
+        java {
+            srcDir 'src/main/java'
+            include 'cn/mits/loginhall/api/LobbyExtension.java'
+        }
+    }
+}
 
 repositories {
     mavenCentral()
@@ -47,4 +60,25 @@ jar {
             'META-INF/*.RSA',
             'META-INF/*.EC',
             'META-INF/SIG-*'
+}
+
+tasks.register('apiJar', Jar) {
+    archiveBaseName = 'login-hall-api'
+    archiveVersion = '1.1.0'
+    from sourceSets.api.output
+}
+
+publishing {
+    publications {
+        loginHallApi(MavenPublication) {
+            groupId = 'cn.mits'
+            artifactId = 'login-hall-api'
+            version = '1.1.0'
+            artifact tasks.named('apiJar')
+        }
+    }
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('apiJar')
 }
