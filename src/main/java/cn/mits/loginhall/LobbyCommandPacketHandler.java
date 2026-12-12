@@ -139,21 +139,35 @@ final class LobbyCommandPacketHandler extends PacketHandler {
                 && parts[1].equalsIgnoreCase("exit");
     }
 
+    /**
+     * Build a transfer destination from the address supplied by the client's
+     * login handshake. Vanilla Java clients resolve _minecraft._tcp SRV records
+     * before joining, so this host is the resolved SRV target when an SRV record
+     * was used. Keep that host; only the Login-Hall entry port changes.
+     *
+     * The original hostname typed by the player is not reliably available in
+     * older handshake formats, so do not guess it or substitute a server domain.
+     */
+    static HostAndPort transferAddress(HostAndPort handshake, int targetPort) {
+        if (handshake == null || handshake.getHost().isBlank()) return null;
+        return HostAndPort.fromParts(handshake.getHost(), targetPort);
+    }
+
     private void transferTo(int targetPort, String destination) {
-        var handshake = this.proxyConnection.getClientHandshakeAddress();
-        if (handshake == null || handshake.getHost().isBlank()) {
+        HostAndPort target = transferAddress(this.proxyConnection.getClientHandshakeAddress(), targetPort);
+        if (target == null) {
             kick("Could not determine the proxy address. Please reconnect manually.");
             return;
         }
 
-        String host = handshake.getHost();
         if (this.proxyConnection.getClientVersion().getVersion() >= TRANSFER_PACKET_PROTOCOL) {
-            this.proxyConnection.getC2P().writeAndFlush(new S2CPlayTransferPacket(host, targetPort));
+            this.proxyConnection.getC2P().writeAndFlush(
+                    new S2CPlayTransferPacket(target.getHost(), target.getPort()));
             return;
         }
 
-        kick("Please reconnect to " + host + ":" + targetPort
-                + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
+        kick("Please reconnect to " + target.getHost() + ":" + target.getPort()
+                + "\\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
     }
 
     private void kick(String message) {
