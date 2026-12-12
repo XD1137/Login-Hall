@@ -31,7 +31,7 @@ dependencies {
     implementation('net.minestom:minestom:2026.05.17-1.21.11')
     testImplementation('org.junit.jupiter:junit-jupiter:5.11.4')
     testRuntimeOnly('org.junit.platform:junit-platform-launcher:1.11.4')
-    testRuntimeOnly('net.raphimc:ViaProxy:3.5.0') { transitive = false }
+    testImplementation('net.raphimc:ViaProxy:3.5.0') { transitive = false }
 }
 
 java {
