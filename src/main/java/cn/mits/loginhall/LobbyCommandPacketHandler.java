@@ -166,7 +166,7 @@ final class LobbyCommandPacketHandler extends PacketHandler {
             return;
         }
 
-        kick("Please reconnect to " + target.getHost() + ":" + target.getPort()
+        kick("Please reconnect to " + target.toString()
                 + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
     }
 
