@@ -76,6 +76,21 @@ Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are 
 
 The two public TCP ports must both be forwarded to the same NekoProxy instance. The Minestom listener is bound to loopback by default and should not be exposed publicly.
 
+### Minecraft SRV records and transfer addresses
+
+Java Edition resolves `_minecraft._tcp.<player-domain>` before a normal join. When an SRV record redirects to another host, the login handshake carries that resolved target host. Login-Hall uses the handshake host unchanged in its Transfer Packet and changes only the port to `entry.game-port`. It does not hardcode a domain, and it cannot reliably reconstruct the original hostname typed by the player from older handshake formats.
+
+Example DNS records (documentation-only example):
+
+```dns
+_minecraft._tcp.play.example.org.  300  IN  SRV  0 5 25565 edge.example.net.
+edge.example.net.                  300  IN  A    203.0.113.10
+```
+
+In this example, players initially connect through `edge.example.net:25565`. After `/ng start`, they connect to `edge.example.net:25566` (the configured game entry port). Both TCP ports must therefore be reachable at the same proxy host. An SRV record only supplies the initial connection target and port; it does not open, forward, or automatically resolve the second transfer port.
+
+Configure NekoProxy with `--game-listen 0.0.0.0:25566` and keep `entry.game-port=25566`. If that port is already occupied by the backend or another service, choose a free port and update both settings plus firewall/NAT forwarding. The NekoProxy `--target` value must point to the actual backend address; it is not the public transfer address.
+
 ## License
 
 MIT
