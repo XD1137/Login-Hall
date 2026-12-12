@@ -16,12 +16,18 @@ dependencies {
 
     // Embedded Minecraft Java 1.21.11 server and Anvil world loader.
     implementation('net.minestom:minestom:2026.05.17-1.21.11')
+    testImplementation('org.junit.jupiter:junit-jupiter:5.11.4')
+    testRuntimeOnly('org.junit.platform:junit-platform-launcher:1.11.4')
 }
 
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
     }
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.withType(JavaCompile).configureEach {
