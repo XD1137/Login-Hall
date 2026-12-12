@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- ViaProxy 3.4.14 (the version bundled by the current NekoProxy project)
+- ViaProxy 3.5.0 or newer (the minimum supported version)
 - Java 25 or newer
 - Minecraft Java 1.21.11 world save
 
