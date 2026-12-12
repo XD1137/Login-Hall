@@ -12,7 +12,7 @@ repositories {
 
 dependencies {
     // ViaProxy provides these classes at runtime.
-    compileOnly('net.raphimc:ViaProxy:3.4.14') { transitive = false }
+    compileOnly('net.raphimc:ViaProxy:3.5.0') { transitive = false }
 
     // Embedded Minecraft Java 1.21.11 server and Anvil world loader.
     implementation('net.minestom:minestom:2026.05.17-1.21.11')
