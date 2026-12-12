@@ -1,5 +1,6 @@
 package cn.mits.loginhall;
 
+import com.google.common.net.HostAndPort;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,6 +28,31 @@ final class LobbyCommandPacketHandlerTest {
     @Test
     void readsOnlyAllowlistedChatAccessorMethods() {
         assertEquals("/ng exit", LobbyCommandPacketHandler.readStringField(new ChatMessagePacket()));
+    }
+
+    @Test
+    void preservesSrvResolvedHostAndUsesConfiguredGameEntryPort() {
+        HostAndPort handshake = HostAndPort.fromParts("edge.example.net", 25565);
+
+        HostAndPort transfer = LobbyCommandPacketHandler.transferAddress(handshake, 25566);
+
+        assertEquals("edge.example.net", transfer.getHost());
+        assertEquals(25566, transfer.getPort());
+    }
+
+    @Test
+    void doesNotSubstituteAnyHardcodedServerDomain() {
+        HostAndPort handshake = HostAndPort.fromParts("proxy.example.org", 24444);
+
+        HostAndPort transfer = LobbyCommandPacketHandler.transferAddress(handshake, 25567);
+
+        assertEquals("proxy.example.org", transfer.getHost());
+        assertEquals(25567, transfer.getPort());
+    }
+
+    @Test
+    void rejectsMissingHandshakeAddress() {
+        assertNull(LobbyCommandPacketHandler.transferAddress(null, 25566));
     }
 
     @Test
