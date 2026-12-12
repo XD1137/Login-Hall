@@ -81,6 +81,16 @@ The two public TCP ports must both be forwarded to the same NekoProxy instance. 
 MIT
 
 
+## Publish the LobbyExtension API
+
+The stable embedded-lobby SPI is published as `cn.mits:login-hall-api:1.1.0`. Before building first-party lobby extensions, publish it to the local Maven repository:
+
+```sh
+gradle publishToMavenLocal
+```
+
+Extension projects should resolve this artifact from `mavenLocal()`, compile against it, and keep it out of their runtime JARs.
+
 ## Lobby game mode and protection
 
 The default lobby game mode and each player's game mode can be configured independently in `plugins/Login-Hall/lobby.properties`.
