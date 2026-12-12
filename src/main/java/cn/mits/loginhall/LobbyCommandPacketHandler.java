@@ -17,9 +17,13 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 final class LobbyCommandPacketHandler extends PacketHandler {
     private static final int TRANSFER_PACKET_PROTOCOL = 766;
+    private static final Set<String> COMMAND_STRING_FIELDS = Set.of("command", "message");
+    private static final Set<String> COMMAND_STRING_METHODS =
+            Set.of("command", "getCommand", "message", "getMessage");
 
     private final LobbyServer lobby;
 
@@ -88,21 +92,22 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         return readStringField(packet);
     }
 
-    private static String readStringField(Object packet) {
+    static String readStringField(Object packet) {
         for (Class<?> type = packet.getClass(); type != null; type = type.getSuperclass()) {
             for (Field field : type.getDeclaredFields()) {
-                if (field.getType() != String.class) continue;
+                if (field.getType() != String.class || !COMMAND_STRING_FIELDS.contains(field.getName())) continue;
                 try {
-                    field.setAccessible(true);
+                    if (!field.trySetAccessible()) continue;
                     Object value = field.get(packet);
                     if (value instanceof String string) return string;
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
                 }
             }
             for (Method method : type.getDeclaredMethods()) {
-                if (method.getParameterCount() != 0 || method.getReturnType() != String.class) continue;
+                if (method.getParameterCount() != 0 || method.getReturnType() != String.class
+                        || !COMMAND_STRING_METHODS.contains(method.getName())) continue;
                 try {
-                    method.setAccessible(true);
+                    if (!method.trySetAccessible()) continue;
                     Object value = method.invoke(packet);
                     if (value instanceof String string) return string;
                 } catch (ReflectiveOperationException | RuntimeException ignored) {

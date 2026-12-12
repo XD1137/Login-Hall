@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- ViaProxy 3.4.14 (the version bundled by the current NekoProxy project)
+- ViaProxy 3.5.0 or newer (the minimum supported version)
 - Java 25 or newer
 - Minecraft Java 1.21.11 world save
 
@@ -81,6 +81,16 @@ The two public TCP ports must both be forwarded to the same NekoProxy instance. 
 MIT
 
 
+## Publish the LobbyExtension API
+
+The stable embedded-lobby SPI is published as `cn.mits:login-hall-api:1.1.0`. Before building first-party lobby extensions, publish it to the local Maven repository:
+
+```sh
+gradle publishToMavenLocal
+```
+
+Extension projects should resolve this artifact from `mavenLocal()`, compile against it, and keep it out of their runtime JARs.
+
 ## Lobby game mode and protection
 
 The default lobby game mode and each player's game mode can be configured independently in `plugins/Login-Hall/lobby.properties`.
@@ -117,3 +127,8 @@ META-INF/services/cn.mits.loginhall.api.LobbyExtension
 ```
 
 The extension classloader shares the Login-Hall API and embedded Minestom classes with the host plugin. Extensions are enabled after the lobby server starts and disabled before it shuts down. Extensions are optional; an empty or missing directory is created automatically.
+
+
+## Extension API compatibility
+
+The embedded lobby extension SPI is versioned as API `1.1` through `LobbyExtension.API_VERSION` and `LobbyExtension.API_MINOR_VERSION`. Extensions must compile against the matching API snapshot, exclude that snapshot from their JAR, and check the parent-provided runtime API before enabling. Current first-party extensions reject older or incompatible hosts instead of failing later with linkage errors.
