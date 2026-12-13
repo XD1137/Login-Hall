@@ -74,11 +74,22 @@ Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are 
 - Other `/ng` subcommands entered in the lobby are consumed by Login-Hall and are not forwarded to the embedded server.
 - Minecraft clients supporting the transfer packet (1.20.5+) switch automatically. Older clients receive a reconnect address.
 
-The two public TCP ports must both be forwarded to the same NekoProxy instance. The Minestom listener is bound to loopback by default and should not be exposed publicly.
+By default, the lobby and game entries use separate ports. Both public TCP ports must be forwarded to the same NekoProxy instance. The Minestom listener is bound to loopback by default and should not be exposed publicly.
+
+If the hosting provider only allows one public TCP port, set both entry ports to the same value in `plugins/Login-Hall/lobby.properties`:
+
+```properties
+entry.lobby-port=25565
+entry.game-port=25565
+```
+
+In this mode, do not enable NekoProxy's `--game-listen` option. Login-Hall marks the game destination by adding the DNS root dot to the handshake hostname (for example, `edge.example.net.`). This is the absolute-DNS spelling of the same hostname, so it resolves to the same public endpoint and port; ViaProxy recognizes the marker and routes that connection to its configured backend instead of the embedded lobby. `/ng exit` removes the marker and returns the player to the lobby. The marker is not a secret or an access-control mechanism.
+
+Same-port mode requires a normal DNS hostname. Literal IPv4/IPv6 addresses and hostnames already ending in a root dot cannot be marked safely; for those addresses, use the separate-port mode. Minecraft clients supporting Transfer Packet (1.20.5+) switch automatically; older clients receive a reconnect address with the marked hostname.
 
 ### Minecraft SRV records and transfer addresses
 
-Java Edition resolves `_minecraft._tcp.<player-domain>` before a normal join. When an SRV record redirects to another host, the login handshake carries that resolved target host. Login-Hall uses the handshake host unchanged in its Transfer Packet and changes only the port to `entry.game-port`. It does not hardcode a domain, and it cannot reliably reconstruct the original hostname typed by the player from older handshake formats.
+Java Edition resolves `_minecraft._tcp.<player-domain>` before a normal join. When an SRV record redirects to another host, the login handshake carries that resolved target host. Login-Hall derives transfer destinations from the handshake host; it does not hardcode a domain, and it cannot reliably reconstruct the original hostname typed by the player from older handshake formats. In same-port mode, it adds or removes the trailing DNS root dot as a route marker while preserving the SRV-resolved hostname.
 
 Example DNS records (documentation-only example):
 
@@ -87,7 +98,7 @@ _minecraft._tcp.play.example.org.  300  IN  SRV  0 5 25565 edge.example.net.
 edge.example.net.                  300  IN  A    203.0.113.10
 ```
 
-In this example, players initially connect through `edge.example.net:25565`. After `/ng start`, they connect to `edge.example.net:25566` (the configured game entry port). Both TCP ports must therefore be reachable at the same proxy host. An SRV record only supplies the initial connection target and port; it does not open, forward, or automatically resolve the second transfer port.
+In this example, players initially connect through `edge.example.net:25565`. In the default two-port mode, `/ng start` connects to `edge.example.net:25566`; both TCP ports must be reachable at the same proxy host. In same-port mode, it reconnects to `edge.example.net.:25565`, which reaches the existing listener and is routed to the game backend by the hostname marker. An SRV record only supplies the initial connection target and port; it does not open, forward, or automatically resolve another port.
 
 Configure NekoProxy with `--game-listen 0.0.0.0:25566` and keep `entry.game-port=25566`. If that port is already occupied by the backend or another service, choose a free port and update both settings plus firewall/NAT forwarding. The NekoProxy `--target` value must point to the actual backend address; it is not the public transfer address.
 
