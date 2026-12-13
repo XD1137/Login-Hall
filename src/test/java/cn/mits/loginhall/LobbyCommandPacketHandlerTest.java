@@ -87,7 +87,7 @@ final class LobbyCommandPacketHandlerTest {
         HostAndPort target = LobbyCommandPacketHandler.transferAddress(
                 lanHandshake, 25565, true, true, publicAddress);
 
-        assertEquals(HostAndPort.fromString("proxy.example.net:25565"), target);
+        assertEquals(HostAndPort.fromString("26.12.34.56:25565"), target);
     }
 
     @Test
