@@ -26,13 +26,15 @@ final class LobbyServer implements AutoCloseable {
 
     private final int lobbyEntryPort;
     private final int gameEntryPort;
+    private final HostAndPort publicTransferAddress;
     private final InetSocketAddress address;
     private final LobbyExtensionLoader extensions;
 
-    private LobbyServer(int lobbyEntryPort, int gameEntryPort, String bindHost, int bindPort,
-                        LobbyExtensionLoader extensions) {
+    private LobbyServer(int lobbyEntryPort, int gameEntryPort, HostAndPort publicTransferAddress,
+                        String bindHost, int bindPort, LobbyExtensionLoader extensions) {
         this.lobbyEntryPort = lobbyEntryPort;
         this.gameEntryPort = gameEntryPort;
+        this.publicTransferAddress = publicTransferAddress;
         this.address = new InetSocketAddress(bindHost, bindPort);
         this.extensions = extensions;
     }
@@ -59,6 +61,7 @@ final class LobbyServer implements AutoCloseable {
         int bindPort = parsePort(config, "bind.port", DEFAULT_BIND_PORT);
         int lobbyPort = parsePort(config, "entry.lobby-port", DEFAULT_LOBBY_ENTRY_PORT);
         int gamePort = parsePort(config, "entry.game-port", DEFAULT_GAME_ENTRY_PORT);
+        HostAndPort publicTransferAddress = parsePublicTransferAddress(config, lobbyPort, gamePort);
         Pos spawn = readSpawn(worldPath, spawnConfig);
         MinecraftServer server = MinecraftServer.init();
         try {
@@ -78,7 +81,8 @@ final class LobbyServer implements AutoCloseable {
             LobbyExtensionLoader extensions = LobbyExtensionLoader.load(dataFolder.resolve("extensions"));
             System.out.println("[Login-Hall] Loaded world " + worldPath + " at "
                     + bindHost + ":" + bindPort + "; spawn=" + spawn);
-            return new LobbyServer(lobbyPort, gamePort, bindHost, bindPort, extensions);
+            return new LobbyServer(lobbyPort, gamePort, publicTransferAddress,
+                    bindHost, bindPort, extensions);
         } catch (Throwable error) {
             try {
                 MinecraftServer.stopCleanly();
@@ -97,9 +101,43 @@ final class LobbyServer implements AutoCloseable {
         config.setProperty("bind.port", Integer.toString(DEFAULT_BIND_PORT));
         config.setProperty("entry.lobby-port", Integer.toString(DEFAULT_LOBBY_ENTRY_PORT));
         config.setProperty("entry.game-port", Integer.toString(DEFAULT_GAME_ENTRY_PORT));
+        config.setProperty("transfer.public-address", "");
         config.setProperty("player.default-gamemode", "ADVENTURE");
         config.setProperty("creative.players", "");
         return config;
+    }
+
+    private static HostAndPort parsePublicTransferAddress(Properties config,
+                                                          int lobbyPort, int gamePort) throws IOException {
+        String value = config.getProperty("transfer.public-address", "").trim();
+        if (value.isEmpty()) return null;
+
+        final HostAndPort address;
+        try {
+            address = HostAndPort.fromString(value);
+            if (!address.hasPort() || address.getHost().isBlank()) {
+                throw new IllegalArgumentException("host and port are both required");
+            }
+            // Force Guava to validate the parsed port now, not during a player transfer.
+            int port = address.getPort();
+            if (port < 1 || port > 65535) {
+                throw new IllegalArgumentException("port is out of range");
+            }
+        } catch (IllegalArgumentException error) {
+            throw new IOException("Invalid transfer.public-address in lobby.properties: "
+                    + value + " (expected a public hostname or IP followed by :port)", error);
+        }
+
+        if (lobbyPort == gamePort
+                && LobbyCommandPacketHandler.markGameRouteHost(address.getHost()) == null) {
+            throw new IOException("Same-port transfer.public-address must use a DNS hostname "
+                    + "that can carry the game-route marker; literal IP addresses are not supported");
+        }
+        if (address.getPort() != lobbyPort) {
+            throw new IOException("transfer.public-address port must match entry.lobby-port ("
+                    + lobbyPort + ") so the transfer returns to the configured public entry");
+        }
+        return address;
     }
 
     private static Map<UUID, GameMode> parsePlayerGameModes(Properties config) throws IOException {
@@ -232,6 +270,10 @@ final class LobbyServer implements AutoCloseable {
 
     boolean samePortMode() {
         return this.lobbyEntryPort == this.gameEntryPort;
+    }
+
+    HostAndPort publicTransferAddress() {
+        return this.publicTransferAddress;
     }
 
     boolean isLobbyEntry(HostAndPort handshake) {

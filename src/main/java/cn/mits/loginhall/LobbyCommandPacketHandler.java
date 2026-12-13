@@ -157,14 +157,32 @@ final class LobbyCommandPacketHandler extends PacketHandler {
      */
     static HostAndPort transferAddress(HostAndPort handshake, int targetPort,
                                        boolean samePortMode, boolean gameDestination) {
-        if (handshake == null || handshake.getHost().isBlank()) return null;
-        String host = handshake.getHost();
+        return transferAddress(handshake, targetPort, samePortMode, gameDestination, null);
+    }
+
+    /**
+     * Use the explicitly configured public endpoint when present. This is
+     * important for players who entered the lobby through a LAN world: their
+     * login handshake address may be a private/LAN address that cannot be
+     * reached again after a transfer.
+     *
+     * The configured address supplies the public host (and, in same-port mode,
+     * its public port). In two-port mode the destination entry port still
+     * selects lobby versus game.
+     */
+    static HostAndPort transferAddress(HostAndPort handshake, int targetPort,
+                                       boolean samePortMode, boolean gameDestination,
+                                       HostAndPort publicAddress) {
+        HostAndPort source = publicAddress != null ? publicAddress : handshake;
+        if (source == null || source.getHost().isBlank()) return null;
+        String host = source.getHost();
         if (samePortMode) {
             host = gameDestination ? markGameRouteHost(host) : removeGameRouteMarker(host);
             if (host == null || host.isBlank()) return null;
         }
+        int port = samePortMode && publicAddress != null ? publicAddress.getPort() : targetPort;
         try {
-            return HostAndPort.fromParts(host, targetPort);
+            return HostAndPort.fromParts(host, port);
         } catch (IllegalArgumentException invalidAddress) {
             return null;
         }
@@ -192,7 +210,8 @@ final class LobbyCommandPacketHandler extends PacketHandler {
                 this.proxyConnection.getClientHandshakeAddress(),
                 targetPort,
                 this.lobby.samePortMode(),
-                "game".equals(destination));
+                "game".equals(destination),
+                this.lobby.publicTransferAddress());
         if (target == null) {
             kick("Could not determine the proxy address. Please reconnect manually.");
             return;

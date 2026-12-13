@@ -46,7 +46,20 @@ bind.host=127.0.0.1
 bind.port=25569
 entry.lobby-port=25565
 entry.game-port=25566
+# Optional: public address players should use for /ng start and /ng exit
+# Required when players may enter the lobby through a LAN world/private address
+transfer.public-address=
 ```
+
+If players can enter the lobby through Minecraft's LAN-world flow, set
+`transfer.public-address` to the public NekoProxy endpoint that every player
+can reach (including its port), for example `proxy.example.net:25565`.
+Transfers then use this configured endpoint instead of the address from the
+player's initial handshake. The configured port must match
+`entry.lobby-port`; in two-port mode Login-Hall changes it to
+`entry.game-port` when sending the player to the game backend. Leave it empty
+to retain the default behavior of deriving the transfer host from the initial
+connection.
 
 Player spawn is configured separately in `plugins/Login-Hall/spawn.properties`:
 
@@ -85,7 +98,7 @@ entry.game-port=25565
 
 In this mode, use NekoProxy's `--no-game-listen` option when available to disable its default second local listener; the second listener must not be exposed publicly. Login-Hall marks the game destination by adding the DNS root dot to the handshake hostname (for example, `edge.example.net.`). This is the absolute-DNS spelling of the same hostname, so it resolves to the same public endpoint and port; ViaProxy recognizes the marker and routes that connection to its configured backend instead of the embedded lobby. `/ng exit` removes the marker and returns the player to the lobby. The marker is not a secret or an access-control mechanism.
 
-Same-port mode requires a normal DNS hostname. Literal IPv4/IPv6 addresses and hostnames already ending in a root dot cannot be marked safely; for those addresses, use the separate-port mode. Minecraft clients supporting Transfer Packet (1.20.5+) switch automatically; older clients receive a reconnect address with the marked hostname.
+Same-port mode requires a normal DNS hostname. Literal IPv4/IPv6 addresses and hostnames already ending in a root dot cannot be marked safely; for those addresses, use the separate-port mode. If you configure `transfer.public-address` in same-port mode, it must also use a DNS hostname (not an IP literal). Minecraft clients supporting Transfer Packet (1.20.5+) switch automatically; older clients receive a reconnect address with the marked hostname.
 
 ### Minecraft SRV records and transfer addresses
 
