@@ -57,13 +57,11 @@ final class LobbyCommandPacketHandler extends PacketHandler {
     }
 
     private boolean isLobbyConnection() {
-        var address = this.proxyConnection.getClientHandshakeAddress();
-        return address != null && address.getPort() == this.lobby.lobbyEntryPort();
+        return this.lobby.isLobbyEntry(this.proxyConnection.getClientHandshakeAddress());
     }
 
     private boolean isGameConnection() {
-        var address = this.proxyConnection.getClientHandshakeAddress();
-        return address != null && address.getPort() == this.lobby.gameEntryPort();
+        return this.lobby.isGameEntry(this.proxyConnection.getClientHandshakeAddress());
     }
 
     private String readCommand(Packet packet) {
@@ -149,12 +147,52 @@ final class LobbyCommandPacketHandler extends PacketHandler {
      * older handshake formats, so do not guess it or substitute a server domain.
      */
     static HostAndPort transferAddress(HostAndPort handshake, int targetPort) {
+        return transferAddress(handshake, targetPort, false, false);
+    }
+
+    /**
+     * A trailing DNS root dot is a valid absolute-hostname spelling and is
+     * preserved in the Minecraft handshake. In same-port mode it marks the
+     * game route without requiring another public TCP port.
+     */
+    static HostAndPort transferAddress(HostAndPort handshake, int targetPort,
+                                       boolean samePortMode, boolean gameDestination) {
         if (handshake == null || handshake.getHost().isBlank()) return null;
-        return HostAndPort.fromParts(handshake.getHost(), targetPort);
+        String host = handshake.getHost();
+        if (samePortMode) {
+            host = gameDestination ? markGameRouteHost(host) : removeGameRouteMarker(host);
+            if (host == null || host.isBlank()) return null;
+        }
+        try {
+            return HostAndPort.fromParts(host, targetPort);
+        } catch (IllegalArgumentException invalidAddress) {
+            return null;
+        }
+    }
+
+    static String markGameRouteHost(String host) {
+        if (host == null || host.isBlank() || host.endsWith(".")
+                || host.indexOf(':') >= 0 || host.matches("[0-9.]+")) {
+            return null;
+        }
+        return host + ".";
+    }
+
+    static boolean isGameRouteHost(String host) {
+        return host != null && host.length() > 1 && host.endsWith(".");
+    }
+
+    static String removeGameRouteMarker(String host) {
+        if (host == null) return null;
+        return isGameRouteHost(host) ? host.substring(0, host.length() - 1) : host;
     }
 
     private void transferTo(int targetPort, String destination) {
-        HostAndPort target = transferAddress(this.proxyConnection.getClientHandshakeAddress(), targetPort);
+        HostAndPort target = transferAddress(
+                this.proxyConnection.getClientHandshakeAddress(),
+                targetPort,
+                this.lobby.samePortMode(),
+                "game".equals(destination));
         if (target == null) {
             kick("Could not determine the proxy address. Please reconnect manually.");
             return;
