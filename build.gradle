@@ -13,7 +13,7 @@ sourceSets {
     api {
         java {
             srcDir 'src/main/java'
-            include 'cn/mits/loginhall/api/LobbyExtension.java'
+            include 'cn/mits/loginhall/api/**'
         }
     }
 }
@@ -64,7 +64,7 @@ jar {
 
 tasks.register('apiJar', Jar) {
     archiveBaseName = 'login-hall-api'
-    archiveVersion = '1.1.0'
+    archiveVersion = '1.2.0'
     from sourceSets.api.output
 }
 
@@ -73,7 +73,7 @@ publishing {
         loginHallApi(MavenPublication) {
             groupId = 'cn.mits'
             artifactId = 'login-hall-api'
-            version = '1.1.0'
+            version = '1.2.0'
             artifact tasks.named('apiJar')
         }
     }

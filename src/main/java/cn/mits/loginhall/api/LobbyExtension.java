@@ -9,11 +9,16 @@ public interface LobbyExtension {
     /** Major version of the Login-Hall extension SPI. */
     int API_VERSION = 1;
 
-    /** Minor version; 1 adds an explicit runtime compatibility contract. */
-    int API_MINOR_VERSION = 1;
+    /** Minor version 2 adds a connection-aware lobby transfer context. */
+    int API_MINOR_VERSION = 2;
 
     /** Called after the embedded Minestom server has started. */
     void onEnable() throws Exception;
+
+    /** Called with host services; older extensions remain compatible. */
+    default void onEnable(LobbyExtensionContext context) throws Exception {
+        onEnable();
+    }
 
     /** Called before the embedded Minestom server shuts down. */
     default void onDisable() throws Exception { }
