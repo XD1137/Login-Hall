@@ -2,8 +2,9 @@ package cn.mits.loginhall;
 
 import com.google.common.net.HostAndPort;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import io.netty.channel.Channel;
+import io.netty.util.AttributeKey;
 import net.lenni0451.lambdaevents.EventHandler;
+import net.raphimc.netminecraft.constants.IntendedState;
 import net.raphimc.viaproxy.ViaProxy;
 import net.raphimc.viaproxy.plugins.ViaProxyPlugin;
 import net.raphimc.viaproxy.plugins.events.ConnectEvent;
@@ -15,6 +16,9 @@ import java.net.InetSocketAddress;
 import java.nio.file.Path;
 
 public final class LoginHallPlugin extends ViaProxyPlugin {
+    private static final AttributeKey<String> CONNECTION_ROUTE =
+            AttributeKey.valueOf("login-hall-connection-route");
+
     private volatile LobbyServer lobby;
 
     @Override
@@ -44,10 +48,28 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             HostAndPort handshake = event.getClientHandshakeAddress();
-            if (!current.isLobbyEntry(handshake)) return;
+            if (event.getIntendedState() == IntendedState.TRANSFER) {
+                if (current.samePortMode()) {
+                    // ViaProxy has already consumed the per-client temporary redirect:
+                    // the lobby's embedded address means /ng exit, any other target
+                    // means /ng start. The public handshake address stays unchanged.
+                    boolean lobbyTarget = current.address().equals(event.getServerAddress());
+                    event.getClientChannel().attr(CONNECTION_ROUTE).set(lobbyTarget ? "lobby" : "game");
+                    if (lobbyTarget) event.setServerVersion(ProtocolVersion.v1_21_11);
+                } else if (current.isLobbyEntry(handshake)) {
+                    event.setServerAddress(current.address());
+                    event.setServerVersion(ProtocolVersion.v1_21_11);
+                    event.getClientChannel().attr(CONNECTION_ROUTE).set("lobby");
+                } else if (current.isGameEntry(handshake)) {
+                    event.getClientChannel().attr(CONNECTION_ROUTE).set("game");
+                }
+                return;
+            }
 
+            if (!current.isLobbyEntry(handshake)) return;
             event.setServerAddress(current.address());
             event.setServerVersion(ProtocolVersion.v1_21_11);
+            event.getClientChannel().attr(CONNECTION_ROUTE).set("lobby");
         }
 
         @EventHandler
@@ -56,12 +78,16 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             ProxyConnection connection = event.getProxyConnection();
-            HostAndPort handshake = connection.getClientHandshakeAddress();
-            if (!current.isLobbyEntry(handshake) && !current.isGameEntry(handshake)) return;
+            String route = connection.getC2P().attr(CONNECTION_ROUTE).getAndSet(null);
+            if (route == null) {
+                HostAndPort handshake = connection.getClientHandshakeAddress();
+                if (current.isLobbyEntry(handshake)) route = "lobby";
+                else if (current.isGameEntry(handshake)) route = "game";
+            }
+            if (route == null) return;
 
-            // /ng start and /ng exit are selected by the handshake route.
-            // In same-port mode the trailing DNS root dot marks the game route.
-            connection.getPacketHandlers().add(new LobbyCommandPacketHandler(current, connection));
+            connection.getPacketHandlers().add(
+                    new LobbyCommandPacketHandler(current, connection, "game".equals(route)));
         }
     }
 }
