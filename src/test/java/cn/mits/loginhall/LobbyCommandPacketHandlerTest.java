@@ -51,27 +51,23 @@ final class LobbyCommandPacketHandlerTest {
     }
 
     @Test
-    void marksSamePortGameTransferAndRestoresLobbyHost() {
+    void samePortTransfersKeepTheOriginalHostnameForBothDirections() {
         HostAndPort handshake = HostAndPort.fromParts("edge.example.net", 25565);
 
         HostAndPort game = LobbyCommandPacketHandler.transferAddress(handshake, 25565, true, true);
-        assertEquals("edge.example.net.", game.getHost());
-        assertEquals(25565, game.getPort());
-        assertTrue(LobbyCommandPacketHandler.isGameRouteHost(game.getHost()));
-
         HostAndPort lobby = LobbyCommandPacketHandler.transferAddress(game, 25565, true, false);
-        assertEquals("edge.example.net", lobby.getHost());
-        assertFalse(LobbyCommandPacketHandler.isGameRouteHost(lobby.getHost()));
+
+        assertEquals(handshake, game);
+        assertEquals(handshake, lobby);
     }
 
     @Test
-    void rejectsSamePortMarkerForIpLiteralsAndAlreadyAbsoluteHosts() {
-        assertNull(LobbyCommandPacketHandler.transferAddress(
-                HostAndPort.fromParts("43.227.71.122", 25565), 25565, true, true));
-        assertNull(LobbyCommandPacketHandler.transferAddress(
-                HostAndPort.fromParts("2001:db8::1", 25565), 25565, true, true));
-        assertNull(LobbyCommandPacketHandler.transferAddress(
-                HostAndPort.fromParts("edge.example.net.", 25565), 25565, true, true));
+    void samePortTransfersSupportIpv4AndIpv6LiteralsWithoutDnsMarkers() {
+        HostAndPort ipv4 = HostAndPort.fromString("26.12.34.56:25565");
+        HostAndPort ipv6 = HostAndPort.fromString("[fd00::1234]:25565");
+
+        assertEquals(ipv4, LobbyCommandPacketHandler.transferAddress(ipv4, 25565, true, true));
+        assertEquals(ipv6, LobbyCommandPacketHandler.transferAddress(ipv6, 25565, true, false));
     }
 
     @Test
@@ -86,17 +82,17 @@ final class LobbyCommandPacketHandlerTest {
     @Test
     void configuredPublicAddressReplacesLanHandshakeForGameTransfer() {
         HostAndPort lanHandshake = HostAndPort.fromString("192.168.1.20:25565");
-        HostAndPort publicAddress = HostAndPort.fromString("proxy.example.net:25565");
+        HostAndPort publicAddress = HostAndPort.fromString("26.12.34.56:25565");
 
         HostAndPort target = LobbyCommandPacketHandler.transferAddress(
                 lanHandshake, 25565, true, true, publicAddress);
 
-        assertEquals(HostAndPort.fromString("proxy.example.net.:25565"), target);
+        assertEquals(HostAndPort.fromString("proxy.example.net:25565"), target);
     }
 
     @Test
     void configuredPublicAddressReturnsPlayerToLobbyWithoutRouteMarker() {
-        HostAndPort gameHandshake = HostAndPort.fromString("proxy.example.net.:25565");
+        HostAndPort gameHandshake = HostAndPort.fromString("26.12.34.56:25565");
         HostAndPort publicAddress = HostAndPort.fromString("proxy.example.net:25565");
 
         HostAndPort target = LobbyCommandPacketHandler.transferAddress(
@@ -127,13 +123,13 @@ final class LobbyCommandPacketHandlerTest {
     }
 
     @Test
-    void samePortModeStillRejectsIpLiteralWithoutConfiguredDnsAddress() {
-        HostAndPort handshake = HostAndPort.fromString("192.168.1.20:25565");
+    void samePortModeUsesLanIpWithoutConfiguredPublicDnsAddress() {
+        HostAndPort handshake = HostAndPort.fromString("26.12.34.56:25565");
 
         HostAndPort target = LobbyCommandPacketHandler.transferAddress(
                 handshake, 25565, true, true, null);
 
-        assertNull(target);
+        assertEquals(handshake, target);
     }
 
 }
