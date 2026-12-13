@@ -2,6 +2,7 @@ package cn.mits.loginhall;
 
 import com.google.common.net.HostAndPort;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import io.netty.channel.Channel;
 import io.netty.util.AttributeKey;
 import net.lenni0451.lambdaevents.EventHandler;
 import net.raphimc.netminecraft.constants.IntendedState;
@@ -12,11 +13,44 @@ import net.raphimc.viaproxy.plugins.events.PreConnectEvent;
 import net.raphimc.viaproxy.proxy.session.ProxyConnection;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.nio.file.Path;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public final class LoginHallPlugin extends ViaProxyPlugin {
     private static final AttributeKey<String> CONNECTION_ROUTE =
             AttributeKey.valueOf("login-hall-connection-route");
+    private static final ConcurrentHashMap<InetAddress, PendingTransferRoute> PENDING_TRANSFER_ROUTES =
+            new ConcurrentHashMap<>();
+
+    private record PendingTransferRoute(String route, long expiresAtNanos) {}
+
+    static void markTransferRoute(Channel channel, String route) {
+        InetAddress address = remoteAddress(channel);
+        if (address == null) {
+            System.err.println("[Login-Hall] Cannot record transfer route: client remote IP is unavailable");
+            return;
+        }
+        PENDING_TRANSFER_ROUTES.put(address, new PendingTransferRoute(
+                route, System.nanoTime() + TimeUnit.SECONDS.toNanos(30)));
+        System.out.println("[Login-Hall] Transfer route armed: " + route + " for " + address);
+    }
+
+    private static String consumeTransferRoute(Channel channel) {
+        InetAddress address = remoteAddress(channel);
+        if (address == null) return null;
+        PendingTransferRoute pending = PENDING_TRANSFER_ROUTES.remove(address);
+        if (pending == null || System.nanoTime() > pending.expiresAtNanos()) return null;
+        return pending.route();
+    }
+
+    private static InetAddress remoteAddress(Channel channel) {
+        SocketAddress remote = channel.remoteAddress();
+        return remote instanceof InetSocketAddress inet ? inet.getAddress() : null;
+    }
 
     private volatile LobbyServer lobby;
 
@@ -47,15 +81,42 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             HostAndPort handshake = event.getClientHandshakeAddress();
+
+            // NekoProxy may normalize the client's Transfer handshake (intent 3)
+            // to Login (intent 2) before forwarding it to ViaProxy. ViaProxy 3.5.0
+            // consumes TransferDataHolder redirects only for Login intent, so the
+            // route marker must be consumed for either state. At this point the
+            // server address has already been replaced with the saved redirect.
+            if (current.samePortMode()) {
+                String route = consumeTransferRoute(event.getClientChannel());
+                if (route != null) {
+                    event.getClientChannel().attr(CONNECTION_ROUTE).set(route);
+                    if ("lobby".equals(route)) event.setServerVersion(ProtocolVersion.v1_21_11);
+                    System.out.println("[Login-Hall] Transfer reconnect: route=" + route
+                            + ", state=" + event.getIntendedState()
+                            + ", target=" + event.getServerAddress()
+                            + ", client=" + event.getClientChannel().remoteAddress());
+                    return;
+                }
+
+                // Compatibility fallback for clients/proxies that expose Transfer
+                // intent directly but do not have a matching route marker.
+                if (event.getIntendedState() == IntendedState.TRANSFER) {
+                    route = current.address().equals(event.getServerAddress()) ? "lobby" : "game";
+                    event.getClientChannel().attr(CONNECTION_ROUTE).set(route);
+                    if ("lobby".equals(route)) event.setServerVersion(ProtocolVersion.v1_21_11);
+                    System.err.println("[Login-Hall] Transfer route marker missing; "
+                            + "falling back to address comparison");
+                    System.out.println("[Login-Hall] Transfer reconnect: route=" + route
+                            + ", state=" + event.getIntendedState()
+                            + ", target=" + event.getServerAddress()
+                            + ", client=" + event.getClientChannel().remoteAddress());
+                    return;
+                }
+            }
+
             if (event.getIntendedState() == IntendedState.TRANSFER) {
-                if (current.samePortMode()) {
-                    // ViaProxy has already consumed the per-client temporary redirect:
-                    // the lobby's embedded address means /ng exit, any other target
-                    // means /ng start. The public handshake address stays unchanged.
-                    boolean lobbyTarget = current.address().equals(event.getServerAddress());
-                    event.getClientChannel().attr(CONNECTION_ROUTE).set(lobbyTarget ? "lobby" : "game");
-                    if (lobbyTarget) event.setServerVersion(ProtocolVersion.v1_21_11);
-                } else if (current.isLobbyEntry(handshake)) {
+                if (current.isLobbyEntry(handshake)) {
                     event.setServerAddress(current.address());
                     event.setServerVersion(ProtocolVersion.v1_21_11);
                     event.getClientChannel().attr(CONNECTION_ROUTE).set("lobby");
@@ -85,6 +146,9 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             }
             if (route == null) return;
 
+            System.out.println("[Login-Hall] Connected route=" + route
+                    + ", backend=" + connection.getServerAddress()
+                    + ", client=" + connection.getC2P().remoteAddress());
             connection.getPacketHandlers().add(
                     new LobbyCommandPacketHandler(current, connection, "game".equals(route)));
         }
