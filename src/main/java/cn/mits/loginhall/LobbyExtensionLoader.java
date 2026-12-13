@@ -1,6 +1,7 @@
 package cn.mits.loginhall;
 
 import cn.mits.loginhall.api.LobbyExtension;
+import cn.mits.loginhall.api.LobbyExtensionContext;
 
 import java.io.IOException;
 import java.net.URL;
@@ -16,13 +17,13 @@ final class LobbyExtensionLoader implements AutoCloseable {
     private final List<LobbyExtension> loaded = new ArrayList<>();
     private URLClassLoader classLoader;
 
-    static LobbyExtensionLoader load(Path directory) {
+    static LobbyExtensionLoader load(Path directory, LobbyExtensionContext context) {
         LobbyExtensionLoader manager = new LobbyExtensionLoader();
-        manager.enable(directory);
+        manager.enable(directory, context);
         return manager;
     }
 
-    private void enable(Path directory) {
+    private void enable(Path directory, LobbyExtensionContext context) {
         try {
             Files.createDirectories(directory);
             List<URL> jars;
@@ -50,7 +51,7 @@ final class LobbyExtensionLoader implements AutoCloseable {
                     LobbyExtension.class.getClassLoader());
             for (LobbyExtension extension : ServiceLoader.load(LobbyExtension.class, this.classLoader)) {
                 try {
-                    extension.onEnable();
+                    extension.onEnable(context);
                     this.loaded.add(extension);
                     System.out.println("[Login-Hall] Enabled extension: " + extension.getClass().getName());
                 } catch (Throwable error) {
