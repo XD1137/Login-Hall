@@ -1,5 +1,6 @@
 package cn.mits.loginhall;
 
+import com.google.common.net.HostAndPort;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.minestom.server.MinecraftServer;
@@ -58,8 +59,6 @@ final class LobbyServer implements AutoCloseable {
         int bindPort = parsePort(config, "bind.port", DEFAULT_BIND_PORT);
         int lobbyPort = parsePort(config, "entry.lobby-port", DEFAULT_LOBBY_ENTRY_PORT);
         int gamePort = parsePort(config, "entry.game-port", DEFAULT_GAME_ENTRY_PORT);
-        if (lobbyPort == gamePort) throw new IOException("Lobby and game entry ports must be different");
-
         Pos spawn = readSpawn(worldPath, spawnConfig);
         MinecraftServer server = MinecraftServer.init();
         try {
@@ -229,6 +228,20 @@ final class LobbyServer implements AutoCloseable {
 
     int gameEntryPort() {
         return gameEntryPort;
+    }
+
+    boolean samePortMode() {
+        return this.lobbyEntryPort == this.gameEntryPort;
+    }
+
+    boolean isLobbyEntry(HostAndPort handshake) {
+        if (handshake == null || handshake.getPort() != this.lobbyEntryPort) return false;
+        return !samePortMode() || !LobbyCommandPacketHandler.isGameRouteHost(handshake.getHost());
+    }
+
+    boolean isGameEntry(HostAndPort handshake) {
+        if (handshake == null || handshake.getPort() != this.gameEntryPort) return false;
+        return !samePortMode() || LobbyCommandPacketHandler.isGameRouteHost(handshake.getHost());
     }
 
     InetSocketAddress address() {
