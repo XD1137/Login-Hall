@@ -118,8 +118,11 @@ final class LobbyServer implements AutoCloseable {
             if (!address.hasPort() || address.getHost().isBlank()) {
                 throw new IllegalArgumentException("host and port are both required");
             }
-            // Force Guava to validate the parsed port range now, not during a player transfer.
-            address.getPort();
+            // Force Guava to validate the parsed port now, not during a player transfer.
+            int port = address.getPort();
+            if (port < 1 || port > 65535) {
+                throw new IllegalArgumentException("port is out of range");
+            }
         } catch (IllegalArgumentException error) {
             throw new IOException("Invalid transfer.public-address in lobby.properties: "
                     + value + " (expected a public hostname or IP followed by :port)", error);
