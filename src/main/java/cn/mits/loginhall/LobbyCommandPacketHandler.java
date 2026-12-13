@@ -43,6 +43,11 @@ final class LobbyCommandPacketHandler extends PacketHandler {
     public boolean handleC2P(Packet packet, List<ChannelFutureListener> listeners) throws Exception {
         if (this.proxyConnection.getC2pConnectionState() != ConnectionState.PLAY) return true;
 
+        var profile = this.proxyConnection.getGameProfile();
+        if (profile != null && profile.id() != null) {
+            LoginHallPlugin.registerLobbyConnection(profile.id(), this, this.proxyConnection.getC2P());
+        }
+
         String command = readCommand(packet);
         if (isLobbyConnection()) {
             // Login-Hall owns only the exact /ng start command. Authentication
