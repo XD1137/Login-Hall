@@ -57,6 +57,12 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
 
     private static final ConcurrentHashMap<UUID, LobbyCommandPacketHandler> LOBBY_CONNECTIONS = new ConcurrentHashMap<>();
 
+    static void registerLobbyConnection(UUID playerId, LobbyCommandPacketHandler handler, Channel channel) {
+        if (playerId == null || handler == null || channel == null) return;
+        LOBBY_CONNECTIONS.put(playerId, handler);
+        channel.closeFuture().addListener(ignored -> LOBBY_CONNECTIONS.remove(playerId, handler));
+    }
+
     private static boolean requestGameTransfer(UUID playerId) {
         LobbyCommandPacketHandler handler = LOBBY_CONNECTIONS.get(playerId);
         return handler != null && handler.requestGameTransfer();
@@ -166,10 +172,7 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
                     current, connection, "game".equals(route));
             var profile = connection.getGameProfile();
             if (profile != null && profile.id() != null) {
-                UUID playerId = profile.id();
-                LOBBY_CONNECTIONS.put(playerId, handler);
-                connection.getC2P().closeFuture().addListener(ignored ->
-                        LOBBY_CONNECTIONS.remove(playerId, handler));
+                registerLobbyConnection(profile.id(), handler, connection.getC2P());
             }
             connection.getPacketHandlers().add(handler);
         }
