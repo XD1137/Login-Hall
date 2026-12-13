@@ -83,7 +83,7 @@ entry.lobby-port=25565
 entry.game-port=25565
 ```
 
-In this mode, do not enable NekoProxy's `--game-listen` option. Login-Hall marks the game destination by adding the DNS root dot to the handshake hostname (for example, `edge.example.net.`). This is the absolute-DNS spelling of the same hostname, so it resolves to the same public endpoint and port; ViaProxy recognizes the marker and routes that connection to its configured backend instead of the embedded lobby. `/ng exit` removes the marker and returns the player to the lobby. The marker is not a secret or an access-control mechanism.
+In this mode, use NekoProxy's `--no-game-listen` option when available to disable its default second local listener; the second listener must not be exposed publicly. Login-Hall marks the game destination by adding the DNS root dot to the handshake hostname (for example, `edge.example.net.`). This is the absolute-DNS spelling of the same hostname, so it resolves to the same public endpoint and port; ViaProxy recognizes the marker and routes that connection to its configured backend instead of the embedded lobby. `/ng exit` removes the marker and returns the player to the lobby. The marker is not a secret or an access-control mechanism.
 
 Same-port mode requires a normal DNS hostname. Literal IPv4/IPv6 addresses and hostnames already ending in a root dot cannot be marked safely; for those addresses, use the separate-port mode. Minecraft clients supporting Transfer Packet (1.20.5+) switch automatically; older clients receive a reconnect address with the marked hostname.
 
