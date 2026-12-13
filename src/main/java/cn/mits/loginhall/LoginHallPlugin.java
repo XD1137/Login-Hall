@@ -138,7 +138,9 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             ProxyConnection connection = event.getProxyConnection();
-            String route = connection.getC2P().attr(CONNECTION_ROUTE).getAndSet(null);
+            // Keep the route marker until NekoGate's PLAY-state handler publishes PlayerJoin.
+            // The channel is connection-scoped and is released when the client disconnects.
+            String route = connection.getC2P().attr(CONNECTION_ROUTE).get();
             if (route == null) {
                 HostAndPort handshake = connection.getClientHandshakeAddress();
                 if (current.isLobbyEntry(handshake)) route = "lobby";
