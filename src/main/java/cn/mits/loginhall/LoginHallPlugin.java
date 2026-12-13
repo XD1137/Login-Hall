@@ -1,5 +1,7 @@
 package cn.mits.loginhall;
 
+import cn.mits.loginhall.api.LobbyExtensionContext;
+
 import com.google.common.net.HostAndPort;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import io.netty.channel.Channel;
@@ -18,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public final class LoginHallPlugin extends ViaProxyPlugin {
@@ -52,12 +55,19 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
         return remote instanceof InetSocketAddress inet ? inet.getAddress() : null;
     }
 
+    private static final ConcurrentHashMap<UUID, LobbyCommandPacketHandler> LOBBY_CONNECTIONS = new ConcurrentHashMap<>();
+
+    private static boolean requestGameTransfer(UUID playerId) {
+        LobbyCommandPacketHandler handler = LOBBY_CONNECTIONS.get(playerId);
+        return handler != null && handler.requestGameTransfer();
+    }
+
     private volatile LobbyServer lobby;
 
     @Override
     public void onEnable() {
         try {
-            this.lobby = LobbyServer.start(Path.of(getDataFolder().getPath()));
+            this.lobby = LobbyServer.start(Path.of(getDataFolder().getPath()), LoginHallPlugin::requestGameTransfer);
         } catch (IOException error) {
             throw new IllegalStateException("[Login-Hall] Could not start the embedded lobby. "
                     + "Check plugins/Login-Hall/lobby.properties and the world directory.", error);
@@ -71,6 +81,7 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
     public void onDisable() {
         LobbyServer current = this.lobby;
         this.lobby = null;
+        LOBBY_CONNECTIONS.clear();
         if (current != null) current.close();
     }
 
@@ -151,8 +162,16 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             System.out.println("[Login-Hall] Connected route=" + route
                     + ", backend=" + connection.getServerAddress()
                     + ", client=" + connection.getC2P().remoteAddress());
-            connection.getPacketHandlers().add(
-                    new LobbyCommandPacketHandler(current, connection, "game".equals(route)));
+            LobbyCommandPacketHandler handler = new LobbyCommandPacketHandler(
+                    current, connection, "game".equals(route));
+            var profile = connection.getGameProfile();
+            if (profile != null && profile.id() != null) {
+                UUID playerId = profile.id();
+                LOBBY_CONNECTIONS.put(playerId, handler);
+                connection.getC2P().closeFuture().addListener(ignored ->
+                        LOBBY_CONNECTIONS.remove(playerId, handler));
+            }
+            connection.getPacketHandlers().add(handler);
         }
     }
 }
