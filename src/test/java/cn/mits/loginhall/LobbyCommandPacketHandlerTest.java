@@ -83,4 +83,57 @@ final class LobbyCommandPacketHandlerTest {
     void ignoresUnrelatedStringMembers() {
         assertNull(LobbyCommandPacketHandler.readStringField(new UnrelatedPacket()));
     }
+    @Test
+    void configuredPublicAddressReplacesLanHandshakeForGameTransfer() {
+        HostAndPort lanHandshake = HostAndPort.fromString("192.168.1.20:25565");
+        HostAndPort publicAddress = HostAndPort.fromString("proxy.example.net:25565");
+
+        HostAndPort target = LobbyCommandPacketHandler.transferAddress(
+                lanHandshake, 25565, true, true, publicAddress);
+
+        assertEquals(HostAndPort.fromString("proxy.example.net.:25565"), target);
+    }
+
+    @Test
+    void configuredPublicAddressReturnsPlayerToLobbyWithoutRouteMarker() {
+        HostAndPort gameHandshake = HostAndPort.fromString("proxy.example.net.:25565");
+        HostAndPort publicAddress = HostAndPort.fromString("proxy.example.net:25565");
+
+        HostAndPort target = LobbyCommandPacketHandler.transferAddress(
+                gameHandshake, 25565, true, false, publicAddress);
+
+        assertEquals(publicAddress, target);
+    }
+
+    @Test
+    void configuredPublicHostUsesGamePortInTwoPortMode() {
+        HostAndPort lanHandshake = HostAndPort.fromString("192.168.1.20:25565");
+        HostAndPort publicAddress = HostAndPort.fromString("proxy.example.net:25565");
+
+        HostAndPort target = LobbyCommandPacketHandler.transferAddress(
+                lanHandshake, 25566, false, true, publicAddress);
+
+        assertEquals(HostAndPort.fromString("proxy.example.net:25566"), target);
+    }
+
+    @Test
+    void missingConfiguredAddressRetainsHandshakeFallback() {
+        HostAndPort handshake = HostAndPort.fromString("edge.example.net:25565");
+
+        HostAndPort target = LobbyCommandPacketHandler.transferAddress(
+                handshake, 25566, false, true, null);
+
+        assertEquals(HostAndPort.fromString("edge.example.net:25566"), target);
+    }
+
+    @Test
+    void samePortModeStillRejectsIpLiteralWithoutConfiguredDnsAddress() {
+        HostAndPort handshake = HostAndPort.fromString("192.168.1.20:25565");
+
+        HostAndPort target = LobbyCommandPacketHandler.transferAddress(
+                handshake, 25565, true, true, null);
+
+        assertNull(target);
+    }
+
 }
