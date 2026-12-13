@@ -213,8 +213,14 @@ final class LobbyCommandPacketHandler extends PacketHandler {
             return;
         }
 
-        kick("Please reconnect to " + target.toString()
-                + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
+        if (this.lobby.samePortMode()) {
+            kick("Your Minecraft version does not support Transfer Packet. Automatic /ng "
+                    + destination + " is unavailable in single-port mode. Please connect directly "
+                    + "to the game server or ask the administrator to enable a separate game entry port.");
+        } else {
+            kick("Please reconnect to " + target.toString()
+                    + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
+        }
     }
 
     private static InetSocketAddress configuredGameBackendAddress() {

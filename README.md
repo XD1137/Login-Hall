@@ -109,9 +109,10 @@ machine. Small LAN deployments such as virtual LAN clients with unique
 the exact same source IP (for example, two clients on one computer) cannot be
 distinguished by ViaProxy's current IP-keyed redirect holder and may collide.
 
-Automatic transfer requires Minecraft Java 1.20.5 or newer. Older clients do
-not understand Transfer Packet; in same-port mode they must reconnect manually,
-and reconnecting to the shared entry returns them to the lobby.
+Automatic transfer requires Minecraft Java 1.20.5 or newer. Older clients
+(including 1.12.2) do not understand Transfer Packet, so automatic `/ng start`
+and `/ng exit` are unavailable in same-port mode. Use the two-port mode for
+legacy clients, or connect them directly to the game backend.
 
 ## License
 
