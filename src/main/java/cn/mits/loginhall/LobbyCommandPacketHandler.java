@@ -182,6 +182,17 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         }
     }
 
+    boolean requestGameTransfer() {
+        if (this.gameRoute || !this.proxyConnection.getC2P().isActive()) return false;
+        this.proxyConnection.getC2P().eventLoop().execute(() -> {
+            if (!this.gameRoute && this.proxyConnection.getC2P().isActive()
+                    && this.proxyConnection.getC2pConnectionState() == ConnectionState.PLAY) {
+                transferTo(this.lobby.gameEntryPort(), "game");
+            }
+        });
+        return true;
+    }
+
     private void transferTo(int targetPort, String destination) {
         HostAndPort target = transferAddress(
                 this.proxyConnection.getClientHandshakeAddress(),
