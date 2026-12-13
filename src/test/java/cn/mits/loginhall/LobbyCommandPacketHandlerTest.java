@@ -51,6 +51,30 @@ final class LobbyCommandPacketHandlerTest {
     }
 
     @Test
+    void marksSamePortGameTransferAndRestoresLobbyHost() {
+        HostAndPort handshake = HostAndPort.fromParts("edge.example.net", 25565);
+
+        HostAndPort game = LobbyCommandPacketHandler.transferAddress(handshake, 25565, true, true);
+        assertEquals("edge.example.net.", game.getHost());
+        assertEquals(25565, game.getPort());
+        assertTrue(LobbyCommandPacketHandler.isGameRouteHost(game.getHost()));
+
+        HostAndPort lobby = LobbyCommandPacketHandler.transferAddress(game, 25565, true, false);
+        assertEquals("edge.example.net", lobby.getHost());
+        assertFalse(LobbyCommandPacketHandler.isGameRouteHost(lobby.getHost()));
+    }
+
+    @Test
+    void rejectsSamePortMarkerForIpLiteralsAndAlreadyAbsoluteHosts() {
+        assertNull(LobbyCommandPacketHandler.transferAddress(
+                HostAndPort.fromParts("43.227.71.122", 25565), 25565, true, true));
+        assertNull(LobbyCommandPacketHandler.transferAddress(
+                HostAndPort.fromParts("2001:db8::1", 25565), 25565, true, true));
+        assertNull(LobbyCommandPacketHandler.transferAddress(
+                HostAndPort.fromParts("edge.example.net.", 25565), 25565, true, true));
+    }
+
+    @Test
     void rejectsMissingHandshakeAddress() {
         assertNull(LobbyCommandPacketHandler.transferAddress(null, 25566));
     }
