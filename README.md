@@ -47,7 +47,7 @@ bind.port=25569
 entry.lobby-port=25565
 entry.game-port=25566
 # Optional: public address players should use for /ng start and /ng exit
-# Required when players may enter the lobby through a LAN world/private address
+# Optional override if the initial LAN-world handshake address cannot be reused
 transfer.public-address=
 ```
 
