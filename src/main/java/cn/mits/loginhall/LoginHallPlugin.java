@@ -59,8 +59,10 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
 
     static void registerLobbyConnection(UUID playerId, LobbyCommandPacketHandler handler, Channel channel) {
         if (playerId == null || handler == null || channel == null) return;
-        LOBBY_CONNECTIONS.put(playerId, handler);
-        channel.closeFuture().addListener(ignored -> LOBBY_CONNECTIONS.remove(playerId, handler));
+        LobbyCommandPacketHandler previous = LOBBY_CONNECTIONS.put(playerId, handler);
+        if (previous != handler) {
+            channel.closeFuture().addListener(ignored -> LOBBY_CONNECTIONS.remove(playerId, handler));
+        }
     }
 
     private static boolean requestGameTransfer(UUID playerId) {
