@@ -1,5 +1,7 @@
 package cn.mits.loginhall;
 
+import cn.mits.loginhall.api.LobbyExtensionContext;
+
 import com.google.common.net.HostAndPort;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
