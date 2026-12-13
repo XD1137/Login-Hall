@@ -39,7 +39,7 @@ final class LobbyServer implements AutoCloseable {
         this.extensions = extensions;
     }
 
-    static LobbyServer start(Path dataFolder) throws IOException {
+    static LobbyServer start(Path dataFolder, LobbyExtensionContext extensionContext) throws IOException {
         Files.createDirectories(dataFolder);
         Path configPath = dataFolder.resolve("lobby.properties");
         Properties config = loadProperties(configPath, defaults(dataFolder),
@@ -78,7 +78,7 @@ final class LobbyServer implements AutoCloseable {
             });
 
             server.start(bindHost, bindPort);
-            LobbyExtensionLoader extensions = LobbyExtensionLoader.load(dataFolder.resolve("extensions"));
+            LobbyExtensionLoader extensions = LobbyExtensionLoader.load(dataFolder.resolve("extensions"), extensionContext);
             System.out.println("[Login-Hall] Loaded world " + worldPath + " at "
                     + bindHost + ":" + bindPort + "; spawn=" + spawn);
             return new LobbyServer(lobbyPort, gamePort, publicTransferAddress,
