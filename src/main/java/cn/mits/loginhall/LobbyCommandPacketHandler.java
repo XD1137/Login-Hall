@@ -203,10 +203,14 @@ final class LobbyCommandPacketHandler extends PacketHandler {
                     kick("Could not determine the configured game backend. Please reconnect manually.");
                     return;
                 }
-                // ViaProxy consumes this redirect on the client's next Transfer-intent
-                // handshake. NekoProxy preserves the client's per-player source address
-                // so concurrent LAN players do not share this redirect slot.
+                // Record the intended logical route before ViaProxy consumes the
+                // temporary redirect on the next Transfer-intent handshake.
+                LoginHallPlugin.markTransferRoute(
+                        this.proxyConnection.getC2P(), "game".equals(destination) ? "game" : "lobby");
                 TransferDataHolder.addTempRedirect(this.proxyConnection.getC2P(), redirect);
+                System.out.println("[Login-Hall] Transfer requested: destination=" + destination
+                        + ", publicTarget=" + target + ", backendRedirect=" + redirect
+                        + ", client=" + this.proxyConnection.getC2P().remoteAddress());
             }
             this.proxyConnection.getC2P().writeAndFlush(
                     new S2CPlayTransferPacket(target.getHost(), target.getPort()));
