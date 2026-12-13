@@ -44,7 +44,7 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             HostAndPort handshake = event.getClientHandshakeAddress();
-            if (handshake == null || handshake.getPort() != current.lobbyEntryPort()) return;
+            if (!current.isLobbyEntry(handshake)) return;
 
             event.setServerAddress(current.address());
             event.setServerVersion(ProtocolVersion.v1_21_11);
@@ -57,12 +57,10 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
 
             ProxyConnection connection = event.getProxyConnection();
             HostAndPort handshake = connection.getClientHandshakeAddress();
-            if (handshake == null
-                    || (handshake.getPort() != current.lobbyEntryPort()
-                    && handshake.getPort() != current.gameEntryPort())) return;
+            if (!current.isLobbyEntry(handshake) && !current.isGameEntry(handshake)) return;
 
-            // /ng start is handled on the lobby entry; /ng exit is handled on
-            // the game entry. Each handler belongs to one proxy connection.
+            // /ng start and /ng exit are selected by the handshake route.
+            // In same-port mode the trailing DNS root dot marks the game route.
             connection.getPacketHandlers().add(new LobbyCommandPacketHandler(current, connection));
         }
     }
