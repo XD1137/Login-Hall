@@ -12,10 +12,14 @@ import net.raphimc.netminecraft.packet.PacketTypes;
 import net.raphimc.netminecraft.packet.UnknownPacket;
 import net.raphimc.netminecraft.packet.impl.play.S2CPlayTransferPacket;
 import net.raphimc.viaproxy.proxy.packethandler.PacketHandler;
+import net.raphimc.viaproxy.ViaProxy;
 import net.raphimc.viaproxy.proxy.session.ProxyConnection;
+import net.raphimc.viaproxy.proxy.util.TransferDataHolder;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -27,10 +31,12 @@ final class LobbyCommandPacketHandler extends PacketHandler {
             Set.of("command", "getCommand", "message", "getMessage");
 
     private final LobbyServer lobby;
+    private final boolean gameRoute;
 
-    LobbyCommandPacketHandler(LobbyServer lobby, ProxyConnection connection) {
+    LobbyCommandPacketHandler(LobbyServer lobby, ProxyConnection connection, boolean gameRoute) {
         super(connection);
         this.lobby = lobby;
+        this.gameRoute = gameRoute;
     }
 
     @Override
@@ -57,11 +63,11 @@ final class LobbyCommandPacketHandler extends PacketHandler {
     }
 
     private boolean isLobbyConnection() {
-        return this.lobby.isLobbyEntry(this.proxyConnection.getClientHandshakeAddress());
+        return !this.gameRoute;
     }
 
     private boolean isGameConnection() {
-        return this.lobby.isGameEntry(this.proxyConnection.getClientHandshakeAddress());
+        return this.gameRoute;
     }
 
     private String readCommand(Packet packet) {
@@ -151,58 +157,29 @@ final class LobbyCommandPacketHandler extends PacketHandler {
     }
 
     /**
-     * A trailing DNS root dot is a valid absolute-hostname spelling and is
-     * preserved in the Minecraft handshake. In same-port mode it marks the
-     * game route without requiring another public TCP port.
+     * A same-port transfer reconnects to the exact same public endpoint. ViaProxy's
+     * TransferDataHolder redirects that one reconnect to the selected backend.
+     * This works with IP literals and does not rely on DNS hostname decoration.
      */
     static HostAndPort transferAddress(HostAndPort handshake, int targetPort,
                                        boolean samePortMode, boolean gameDestination) {
         return transferAddress(handshake, targetPort, samePortMode, gameDestination, null);
     }
 
-    /**
-     * Use the explicitly configured public endpoint when present. This is
-     * important for players who entered the lobby through a LAN world: their
-     * login handshake address may be a private/LAN address that cannot be
-     * reached again after a transfer.
-     *
-     * The configured address supplies the public host (and, in same-port mode,
-     * its public port). In two-port mode the destination entry port still
-     * selects lobby versus game.
-     */
     static HostAndPort transferAddress(HostAndPort handshake, int targetPort,
                                        boolean samePortMode, boolean gameDestination,
                                        HostAndPort publicAddress) {
         HostAndPort source = publicAddress != null ? publicAddress : handshake;
         if (source == null || source.getHost().isBlank()) return null;
         String host = source.getHost();
-        if (samePortMode) {
-            host = gameDestination ? markGameRouteHost(host) : removeGameRouteMarker(host);
-            if (host == null || host.isBlank()) return null;
-        }
+        // Accept old absolute-hostname markers during upgrades, but never create one.
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
         int port = samePortMode && publicAddress != null ? publicAddress.getPort() : targetPort;
         try {
             return HostAndPort.fromParts(host, port);
         } catch (IllegalArgumentException invalidAddress) {
             return null;
         }
-    }
-
-    static String markGameRouteHost(String host) {
-        if (host == null || host.isBlank() || host.endsWith(".")
-                || host.indexOf(':') >= 0 || host.matches("[0-9.]+")) {
-            return null;
-        }
-        return host + ".";
-    }
-
-    static boolean isGameRouteHost(String host) {
-        return host != null && host.length() > 1 && host.endsWith(".");
-    }
-
-    static String removeGameRouteMarker(String host) {
-        if (host == null) return null;
-        return isGameRouteHost(host) ? host.substring(0, host.length() - 1) : host;
     }
 
     private void transferTo(int targetPort, String destination) {
@@ -218,6 +195,19 @@ final class LobbyCommandPacketHandler extends PacketHandler {
         }
 
         if (this.proxyConnection.getClientVersion().getVersion() >= TRANSFER_PACKET_PROTOCOL) {
+            if (this.lobby.samePortMode()) {
+                InetSocketAddress redirect = "game".equals(destination)
+                        ? configuredGameBackendAddress()
+                        : this.lobby.address();
+                if (redirect == null) {
+                    kick("Could not determine the configured game backend. Please reconnect manually.");
+                    return;
+                }
+                // ViaProxy consumes this redirect on the client's next Transfer-intent
+                // handshake. NekoProxy preserves the client's per-player source address
+                // so concurrent LAN players do not share this redirect slot.
+                TransferDataHolder.addTempRedirect(this.proxyConnection.getC2P(), redirect);
+            }
             this.proxyConnection.getC2P().writeAndFlush(
                     new S2CPlayTransferPacket(target.getHost(), target.getPort()));
             return;
@@ -225,6 +215,11 @@ final class LobbyCommandPacketHandler extends PacketHandler {
 
         kick("Please reconnect to " + target.toString()
                 + "\nYour Minecraft version does not support automatic transfer to the " + destination + ".");
+    }
+
+    private static InetSocketAddress configuredGameBackendAddress() {
+        SocketAddress address = ViaProxy.getConfig().getBackend().getAddress();
+        return address instanceof InetSocketAddress inet ? inet : null;
     }
 
     private void kick(String message) {

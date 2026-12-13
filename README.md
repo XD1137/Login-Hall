@@ -47,19 +47,16 @@ bind.port=25569
 entry.lobby-port=25565
 entry.game-port=25566
 # Optional: public address players should use for /ng start and /ng exit
-# Required when players may enter the lobby through a LAN world/private address
+# Optional override if the initial LAN-world handshake address cannot be reused
 transfer.public-address=
 ```
 
-If players can enter the lobby through Minecraft's LAN-world flow, set
-`transfer.public-address` to the public NekoProxy endpoint that every player
-can reach (including its port), for example `proxy.example.net:25565`.
-Transfers then use this configured endpoint instead of the address from the
-player's initial handshake. The configured port must match
-`entry.lobby-port`; in two-port mode Login-Hall changes it to
+If the address in a LAN-world handshake is not reachable again by the client, set
+`transfer.public-address` to the NekoProxy endpoint all players can reach, including
+its port. Both DNS names and IP literals are supported. The configured port must
+match `entry.lobby-port`; in two-port mode Login-Hall changes it to
 `entry.game-port` when sending the player to the game backend. Leave it empty
-to retain the default behavior of deriving the transfer host from the initial
-connection.
+to use the address and port from the player's initial handshake.
 
 Player spawn is configured separately in `plugins/Login-Hall/spawn.properties`:
 
@@ -89,31 +86,32 @@ Set `spawn.mode=custom` to choose exactly where players appear. Coordinates are 
 
 By default, the lobby and game entries use separate ports. Both public TCP ports must be forwarded to the same NekoProxy instance. The Minestom listener is bound to loopback by default and should not be exposed publicly.
 
-If the hosting provider only allows one public TCP port, set both entry ports to the same value in `plugins/Login-Hall/lobby.properties`:
+If the hosting provider only allows one public TCP port, set both entry ports
+to that same value in `plugins/Login-Hall/lobby.properties`:
 
 ```properties
 entry.lobby-port=25565
 entry.game-port=25565
 ```
 
-In this mode, use NekoProxy's `--no-game-listen` option when available to disable its default second local listener; the second listener must not be exposed publicly. Login-Hall marks the game destination by adding the DNS root dot to the handshake hostname (for example, `edge.example.net.`). This is the absolute-DNS spelling of the same hostname, so it resolves to the same public endpoint and port; ViaProxy recognizes the marker and routes that connection to its configured backend instead of the embedded lobby. `/ng exit` removes the marker and returns the player to the lobby. The marker is not a secret or an access-control mechanism.
+In this mode, use NekoProxy's `--no-game-listen` option to disable its optional
+second local listener. Login-Hall sends Transfer Packet reconnects to the same
+public IP/hostname and port, while ViaProxy's temporary redirect selects the
+actual destination: the configured game backend for `/ng start`, or the embedded
+Minestom lobby for `/ng exit`. No DNS root-dot marker or additional public TCP
+port is required, and literal IPv4/IPv6 addresses are supported.
 
-Same-port mode requires a normal DNS hostname. Literal IPv4/IPv6 addresses and hostnames already ending in a root dot cannot be marked safely; for those addresses, use the separate-port mode. If you configure `transfer.public-address` in same-port mode, it must also use a DNS hostname (not an IP literal). Minecraft clients supporting Transfer Packet (1.20.5+) switch automatically; older clients receive a reconnect address with the marked hostname.
+NekoProxy must preserve Handshake Intent 3 and assign a stable, distinct local
+loopback source IP to each LAN peer. This keeps ViaProxy's per-peer transfer
+redirect state separate even though all relay sockets originate on the same
+machine. Small LAN deployments such as virtual LAN clients with unique
+`26.x.x.x` addresses satisfy this requirement. Two Minecraft clients sharing
+the exact same source IP (for example, two clients on one computer) cannot be
+distinguished by ViaProxy's current IP-keyed redirect holder and may collide.
 
-### Minecraft SRV records and transfer addresses
-
-Java Edition resolves `_minecraft._tcp.<player-domain>` before a normal join. When an SRV record redirects to another host, the login handshake carries that resolved target host. Login-Hall derives transfer destinations from the handshake host; it does not hardcode a domain, and it cannot reliably reconstruct the original hostname typed by the player from older handshake formats. In same-port mode, it adds or removes the trailing DNS root dot as a route marker while preserving the SRV-resolved hostname.
-
-Example DNS records (documentation-only example):
-
-```dns
-_minecraft._tcp.play.example.org.  300  IN  SRV  0 5 25565 edge.example.net.
-edge.example.net.                  300  IN  A    203.0.113.10
-```
-
-In this example, players initially connect through `edge.example.net:25565`. In the default two-port mode, `/ng start` connects to `edge.example.net:25566`; both TCP ports must be reachable at the same proxy host. In same-port mode, it reconnects to `edge.example.net.:25565`, which reaches the existing listener and is routed to the game backend by the hostname marker. An SRV record only supplies the initial connection target and port; it does not open, forward, or automatically resolve another port.
-
-Configure NekoProxy with `--game-listen 0.0.0.0:25566` and keep `entry.game-port=25566`. If that port is already occupied by the backend or another service, choose a free port and update both settings plus firewall/NAT forwarding. The NekoProxy `--target` value must point to the actual backend address; it is not the public transfer address.
+Automatic transfer requires Minecraft Java 1.20.5 or newer. Older clients do
+not understand Transfer Packet; in same-port mode they must reconnect manually,
+and reconnecting to the shared entry returns them to the lobby.
 
 ## License
 

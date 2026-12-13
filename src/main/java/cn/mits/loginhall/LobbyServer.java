@@ -128,11 +128,6 @@ final class LobbyServer implements AutoCloseable {
                     + value + " (expected a public hostname or IP followed by :port)", error);
         }
 
-        if (lobbyPort == gamePort
-                && LobbyCommandPacketHandler.markGameRouteHost(address.getHost()) == null) {
-            throw new IOException("Same-port transfer.public-address must use a DNS hostname "
-                    + "that can carry the game-route marker; literal IP addresses are not supported");
-        }
         if (address.getPort() != lobbyPort) {
             throw new IOException("transfer.public-address port must match entry.lobby-port ("
                     + lobbyPort + ") so the transfer returns to the configured public entry");
@@ -277,13 +272,11 @@ final class LobbyServer implements AutoCloseable {
     }
 
     boolean isLobbyEntry(HostAndPort handshake) {
-        if (handshake == null || handshake.getPort() != this.lobbyEntryPort) return false;
-        return !samePortMode() || !LobbyCommandPacketHandler.isGameRouteHost(handshake.getHost());
+        return handshake != null && handshake.getPort() == this.lobbyEntryPort;
     }
 
     boolean isGameEntry(HostAndPort handshake) {
-        if (handshake == null || handshake.getPort() != this.gameEntryPort) return false;
-        return !samePortMode() || LobbyCommandPacketHandler.isGameRouteHost(handshake.getHost());
+        return !samePortMode() && handshake != null && handshake.getPort() == this.gameEntryPort;
     }
 
     InetSocketAddress address() {
