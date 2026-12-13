@@ -81,23 +81,42 @@ public final class LoginHallPlugin extends ViaProxyPlugin {
             if (current == null) return;
 
             HostAndPort handshake = event.getClientHandshakeAddress();
-            if (event.getIntendedState() == IntendedState.TRANSFER) {
-                if (current.samePortMode()) {
-                    // The route is recorded when the command is issued, then consumed
-                    // on this player's Transfer-intent reconnect. Do not infer intent
-                    // by comparing InetSocketAddress instances: resolved/unresolved
-                    // addresses and aliases can compare differently.
-                    String route = consumeTransferRoute(event.getClientChannel());
-                    if (route == null) {
-                        route = current.address().equals(event.getServerAddress()) ? "lobby" : "game";
-                        System.err.println("[Login-Hall] Transfer route marker missing; falling back to address comparison");
-                    }
+
+            // NekoProxy may normalize the client's Transfer handshake (intent 3)
+            // to Login (intent 2) before forwarding it to ViaProxy. ViaProxy 3.5.0
+            // consumes TransferDataHolder redirects only for Login intent, so the
+            // route marker must be consumed for either state. At this point the
+            // server address has already been replaced with the saved redirect.
+            if (current.samePortMode()) {
+                String route = consumeTransferRoute(event.getClientChannel());
+                if (route != null) {
                     event.getClientChannel().attr(CONNECTION_ROUTE).set(route);
                     if ("lobby".equals(route)) event.setServerVersion(ProtocolVersion.v1_21_11);
                     System.out.println("[Login-Hall] Transfer reconnect: route=" + route
+                            + ", state=" + event.getIntendedState()
                             + ", target=" + event.getServerAddress()
                             + ", client=" + event.getClientChannel().remoteAddress());
-                } else if (current.isLobbyEntry(handshake)) {
+                    return;
+                }
+
+                // Compatibility fallback for clients/proxies that expose Transfer
+                // intent directly but do not have a matching route marker.
+                if (event.getIntendedState() == IntendedState.TRANSFER) {
+                    route = current.address().equals(event.getServerAddress()) ? "lobby" : "game";
+                    event.getClientChannel().attr(CONNECTION_ROUTE).set(route);
+                    if ("lobby".equals(route)) event.setServerVersion(ProtocolVersion.v1_21_11);
+                    System.err.println("[Login-Hall] Transfer route marker missing; "
+                            + "falling back to address comparison");
+                    System.out.println("[Login-Hall] Transfer reconnect: route=" + route
+                            + ", state=" + event.getIntendedState()
+                            + ", target=" + event.getServerAddress()
+                            + ", client=" + event.getClientChannel().remoteAddress());
+                    return;
+                }
+            }
+
+            if (event.getIntendedState() == IntendedState.TRANSFER) {
+                if (current.isLobbyEntry(handshake)) {
                     event.setServerAddress(current.address());
                     event.setServerVersion(ProtocolVersion.v1_21_11);
                     event.getClientChannel().attr(CONNECTION_ROUTE).set("lobby");
