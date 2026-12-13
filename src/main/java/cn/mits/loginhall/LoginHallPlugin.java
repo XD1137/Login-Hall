@@ -12,7 +12,6 @@ import net.raphimc.viaproxy.plugins.events.PreConnectEvent;
 import net.raphimc.viaproxy.proxy.session.ProxyConnection;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.nio.file.Path;
 
 public final class LoginHallPlugin extends ViaProxyPlugin {
